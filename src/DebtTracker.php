@@ -46,7 +46,8 @@ class DebtTracker
         array $onlyDetectors = [],
         ?Closure $onProgress = null,
     ): ScanResult {
-        $projectRoot = $this->config['project_root'] ?? getcwd();
+        $root = $this->config['project_root'] ?? getcwd();
+        $projectRoot = realpath($root) ?: $root;
         $scanPaths = $paths ?: ($this->config['scan_paths'] ?? ['app']);
         $exclude = array_merge(
             $excludePaths,

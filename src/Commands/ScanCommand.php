@@ -9,6 +9,7 @@ use Laravel\Prompts\Progress;
 use TechRaysLabs\DebtTracker\Agent\AgentFormatSerializer;
 use TechRaysLabs\DebtTracker\Agent\RendersAgentFormat;
 use TechRaysLabs\DebtTracker\DebtTracker;
+use TechRaysLabs\DebtTracker\Gating\BaselineFilter;
 use TechRaysLabs\DebtTracker\Gating\DebtGate;
 use TechRaysLabs\DebtTracker\Gating\ResolvesGateOptions;
 use TechRaysLabs\DebtTracker\Pulse\DebtPulseIngestor;
@@ -37,7 +38,9 @@ class ScanCommand extends Command
         {--format=full : Output format (full|compact|agent)}
         {--limit=10 : Caps the "priority" array size in --format=agent}
         {--fail-on-grade= : Fail (exit 1) when the grade is this letter or worse (A-F)}
-        {--max-score= : Fail (exit 1) when the total debt score exceeds this number}';
+        {--max-score= : Fail (exit 1) when the total debt score exceeds this number}
+        {--baseline= : Fail (exit 1) on debt not in this baseline file (default: debt-baseline.json)}
+        {--generate-baseline= : Write the current debt to a baseline file and exit 0 (default: debt-baseline.json)}';
 
     protected $description = 'Scan your Laravel application for technical debt';
 
@@ -47,11 +50,37 @@ class ScanCommand extends Command
         JsonReporter $jsonReporter,
         DebtGate $gate,
         AgentFormatSerializer $serializer,
+        BaselineFilter $baseline,
     ): int {
         $isAgentFormat = $this->isAgentFormat();
 
         try {
             [$failOnGrade, $maxScore] = $this->resolveGateThresholds();
+        } catch (\InvalidArgumentException $e) {
+            if ($isAgentFormat) {
+                $this->renderAgentError($serializer, 'INVALID_OPTION', $e->getMessage());
+
+                return self::INVALID;
+            }
+
+            $this->components->error($e->getMessage());
+
+            return self::INVALID;
+        }
+
+        $useBaseline = $this->input->hasParameterOption('--baseline');
+        $generate = $this->input->hasParameterOption('--generate-baseline');
+        $baselinePath = (string) ($this->option($generate ? 'generate-baseline' : 'baseline') ?: base_path('debt-baseline.json'));
+        $baselineItems = null;
+
+        try {
+            if ($useBaseline && $generate) {
+                throw new \InvalidArgumentException('--baseline and --generate-baseline cannot be used together.');
+            }
+
+            if ($useBaseline) {
+                $baselineItems = $baseline->load($baselinePath);
+            }
         } catch (\InvalidArgumentException $e) {
             if ($isAgentFormat) {
                 $this->renderAgentError($serializer, 'INVALID_OPTION', $e->getMessage());
@@ -144,22 +173,56 @@ class ScanCommand extends Command
             }
         }
 
+        if ($generate) {
+            try {
+                $count = $baseline->write($result, $baselinePath);
+            } catch (\InvalidArgumentException $e) {
+                if ($isAgentFormat) {
+                    $this->renderAgentError($serializer, 'INVALID_OPTION', $e->getMessage());
+                } else {
+                    $this->components->error($e->getMessage());
+                }
+
+                return self::INVALID;
+            }
+
+            if ($isAgentFormat) {
+                $this->renderAgentPayload($serializer, $result, (int) $this->option('limit'));
+            } else {
+                $this->components->info("Baseline of {$count} items written to {$baselinePath}");
+            }
+
+            return self::SUCCESS;
+        }
+
+        $newItems = $baselineItems === null ? null : $baseline->newItems($result, $baselineItems);
         $gateResult = $gate->evaluate($result, $failOnGrade, $maxScore);
 
         if ($isAgentFormat) {
-            $this->renderAgentPayload($serializer, $result, (int) $this->option('limit'));
+            $this->renderAgentPayload($serializer, $result, (int) $this->option('limit'), $newItems);
 
-            return ($gateResult->active && ! $gateResult->passed) ? self::FAILURE : self::SUCCESS;
+            return (($gateResult->active && ! $gateResult->passed) || $newItems) ? self::FAILURE : self::SUCCESS;
         }
 
-        if ($gateResult->active && ! $gateResult->passed) {
+        $failed = $gateResult->active && ! $gateResult->passed;
+
+        if ($failed) {
             foreach ($gateResult->reasons as $reason) {
                 $this->components->error("Debt gate failed: {$reason}");
             }
-
-            return self::FAILURE;
         }
 
-        return self::SUCCESS;
+        if ($newItems) {
+            $prefix = rtrim($result->projectPath, '/').'/';
+
+            foreach ($newItems as $item) {
+                $file = str_starts_with($item->filePath, $prefix) ? substr($item->filePath, strlen($prefix)) : $item->filePath;
+                $this->components->error("New debt: {$item->type} in {$file} — {$item->description}");
+            }
+
+            $this->components->error(count($newItems).' new debt item(s) not in the baseline.');
+        }
+
+        return ($failed || $newItems) ? self::FAILURE : self::SUCCESS;
     }
 }
