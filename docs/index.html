@@ -272,7 +272,7 @@
 <main class="wrap">
 
   <section class="hero">
-    <span class="pill mono"><span class="dot"></span><span>v2.1.1</span><span class="sep">&middot;</span><span>AI Agent Ready via MCP</span></span>
+    <span class="pill mono"><span class="dot"></span><span>v2.2.0</span><span class="sep">&middot;</span><span>AI Agent Ready via MCP</span></span>
     <h1>Find your technical debt.<br>Let your AI agent find it too.</h1>
     <p class="lede">Scan, score, and report technical debt in your Laravel app — with AST-aware complexity analysis and real git-blame scoring, exposed to Claude Code, Cursor, and any MCP client.</p>
     <div class="hero-actions">
@@ -459,6 +459,11 @@
           <div class="row2"><code>--max-score=500</code><span class="desc">fails when the total score exceeds 500</span></div>
         </div>
         <p style="font-size: 13.5px; color: var(--text-dim);">Exit codes: <code class="mono">0</code> passed &middot; <code class="mono">1</code> breached &middot; <code class="mono">2</code> invalid flag.</p>
+        <p>Already carrying debt? New in v2.2.0: snapshot it once, then fail only on debt added after that. Line shifts never trigger it, and fixing debt never does.</p>
+        <div class="flag-table mono">
+          <div class="row2"><code>--generate-baseline</code><span class="desc">saves today's debt to debt-baseline.json</span></div>
+          <div class="row2"><code>--baseline</code><span class="desc">fails (exit 1) on any item not in the baseline</span></div>
+        </div>
       </div>
       <div class="terminal ci-code">
         <div class="titlebar">
