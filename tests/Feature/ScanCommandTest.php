@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Artisan;
+use TechRaysLabs\DebtTracker\DebtTracker;
 use TechRaysLabs\DebtTracker\Pulse\DebtPulseIngestor;
 use TechRaysLabs\DebtTracker\Tests\TestCase;
 
@@ -137,4 +138,173 @@ it('leaves non-agent output unchanged when --format is full or omitted', functio
     $this->artisan('debt:scan')
         ->expectsOutputToContain('Project Grade')
         ->assertExitCode(0);
+});
+
+function baselineTmp(): string
+{
+    return sys_get_temp_dir().'/debt-baseline-'.uniqid().'.json';
+}
+
+/** Scan a throwaway project holding a few TODOs (the real fixtures are slow: git blame per file). */
+function scanFixtures(): void
+{
+    $dir = sys_get_temp_dir().'/debt-baseline-proj-'.uniqid();
+    mkdir($dir);
+    file_put_contents($dir.'/A.php', "<?php\n\nclass A\n{\n    public function run(): void\n    {\n        // TODO: one\n        // TODO: two\n    }\n}\n");
+    file_put_contents($dir.'/B.php', "<?php\n\nclass B\n{\n    public function run(): void\n    {\n        // TODO: three\n    }\n}\n");
+    register_shutdown_function(static function () use ($dir): void {
+        array_map('unlink', glob($dir.'/*.php') ?: []);
+        @rmdir($dir);
+    });
+
+    app()->singleton(DebtTracker::class, fn () => new DebtTracker(
+        array_merge(config('debt-tracker'), ['project_root' => $dir, 'scan_paths' => ['.']]),
+    ));
+}
+
+function editBaseline(string $file, Closure $edit): void
+{
+    $data = json_decode((string) file_get_contents($file), true);
+    $data = $edit($data);
+    file_put_contents($file, json_encode($data));
+}
+
+it('generates a baseline file and exits 0', function () {
+    scanFixtures();
+    $file = baselineTmp();
+
+    $this->artisan('debt:scan', ['--generate-baseline' => $file])
+        ->assertExitCode(0);
+
+    $data = json_decode((string) file_get_contents($file), true);
+    expect($data['version'])->toBe(1)->and($data['items'])->not->toBeEmpty();
+    foreach ($data['items'] as $item) {
+        expect(str_starts_with($item['file'], '/'))->toBeFalse();
+    }
+
+    @unlink($file);
+});
+
+it('passes when nothing is new against the baseline', function () {
+    scanFixtures();
+    $file = baselineTmp();
+    $this->artisan('debt:scan', ['--generate-baseline' => $file]);
+
+    $this->artisan('debt:scan', ['--baseline' => $file])
+        ->assertExitCode(0);
+
+    @unlink($file);
+});
+
+it('fails and lists new items when debt is added', function () {
+    scanFixtures();
+    $file = baselineTmp();
+    $this->artisan('debt:scan', ['--generate-baseline' => $file]);
+    $entry = null;
+    editBaseline($file, function (array $d) use (&$entry) {
+        $entry = $d['items'][0];
+        $d['items'][0]['count']--;
+
+        return $d;
+    });
+
+    $this->artisan('debt:scan', ['--baseline' => $file])
+        ->expectsOutputToContain($entry['file'])
+        ->assertExitCode(1);
+
+    @unlink($file);
+});
+
+it('fails the gate when only a threshold is breached with a clean baseline', function () {
+    scanFixtures();
+    $file = baselineTmp();
+    $this->artisan('debt:scan', ['--generate-baseline' => $file]);
+
+    $this->artisan('debt:scan', ['--baseline' => $file, '--fail-on-grade' => 'A'])
+        ->assertExitCode(1);
+
+    @unlink($file);
+});
+
+it('rejects --baseline with --generate-baseline using exit 2', function () {
+    $file = baselineTmp();
+
+    $this->artisan('debt:scan', ['--baseline' => $file, '--generate-baseline' => $file])
+        ->assertExitCode(2);
+
+    expect(file_exists($file))->toBeFalse();
+});
+
+it('exits 2 for a missing baseline file', function () {
+    $this->artisan('debt:scan', ['--baseline' => baselineTmp()])
+        ->assertExitCode(2);
+});
+
+it('exits 2 for an unsupported baseline version', function () {
+    scanFixtures();
+    $file = baselineTmp();
+    file_put_contents($file, json_encode(['version' => 2, 'items' => []]));
+
+    $this->artisan('debt:scan', ['--baseline' => $file])
+        ->assertExitCode(2);
+
+    @unlink($file);
+});
+
+it('does not fail for debt fixed since the baseline', function () {
+    scanFixtures();
+    $file = baselineTmp();
+    $this->artisan('debt:scan', ['--generate-baseline' => $file]);
+    editBaseline($file, function (array $d) {
+        $d['items'][0]['count'] += 5;
+
+        return $d;
+    });
+
+    $this->artisan('debt:scan', ['--baseline' => $file])
+        ->assertExitCode(0);
+
+    @unlink($file);
+});
+
+it('uses debt-baseline.json under base_path for a bare flag', function () {
+    scanFixtures();
+    $default = base_path('debt-baseline.json');
+    @unlink($default);
+
+    $this->artisan('debt:scan', ['--generate-baseline' => null])
+        ->assertExitCode(0);
+
+    expect(file_exists($default))->toBeTrue();
+    @unlink($default);
+});
+
+it('adds new_items to the agent payload only when --baseline is used', function () {
+    scanFixtures();
+    $file = baselineTmp();
+    $this->artisan('debt:scan', ['--generate-baseline' => $file]);
+    editBaseline($file, function (array $d) {
+        $d['items'][0]['count']--;
+
+        return $d;
+    });
+
+    $exit = Artisan::call('debt:scan', ['--format' => 'agent', '--baseline' => $file]);
+    $payload = json_decode(trim(Artisan::output()), true, flags: JSON_THROW_ON_ERROR);
+
+    expect($exit)->toBe(1)
+        ->and($payload['new_items'])->toHaveCount(1)
+        ->and($payload['new_items'][0])->toHaveKeys(['type', 'file', 'description']);
+
+    Artisan::call('debt:scan', ['--format' => 'agent']);
+    expect(json_decode(trim(Artisan::output()), true))->not->toHaveKey('new_items');
+
+    @unlink($file);
+});
+
+it('returns the AGT-4 error shape and exit 2 for a bad baseline in agent format', function () {
+    $exit = Artisan::call('debt:scan', ['--format' => 'agent', '--baseline' => baselineTmp()]);
+    $payload = json_decode(trim(Artisan::output()), true, flags: JSON_THROW_ON_ERROR);
+
+    expect($exit)->toBe(2)->and($payload['error']['code'])->toBe('INVALID_OPTION');
 });

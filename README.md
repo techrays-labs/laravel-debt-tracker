@@ -392,6 +392,22 @@ Instead of repeating flags in every workflow, set defaults in
   run: php artisan debt:scan --fail-on-grade=C
 ```
 
+### Adopting the gate on existing debt
+
+Fail only on debt added after today, without cleaning up the backlog first:
+
+```bash
+php artisan debt:scan --generate-baseline   # writes debt-baseline.json; commit it
+php artisan debt:scan --baseline            # exit 1 on any item not in the baseline
+```
+
+Items are matched by type, file, class and method (not line number), so edits
+above existing debt do not trip the gate; fixing debt never does. Pass a path
+(`--baseline=ci/debt.json`) to use another file. Regenerate the baseline after
+moving or renaming files. A missing or invalid baseline exits `2`. With
+`--format=agent` the JSON gains a `new_items` list. `--fail-on-grade` /
+`--max-score` still apply alongside `--baseline`.
+
 > **Note on `debt:summary`:** without any gate flag or `ci` config, `debt:summary`
 > keeps its historical exit codes (`0` for A/B, `1` for C, `2` for D/F). Passing a
 > gate flag (or setting the `ci` config) switches it to the gate's `0`/`1` scheme.

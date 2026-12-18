@@ -2,7 +2,13 @@
 
 > **Support policy:** The `v2.x` line is actively maintained. All prior versions (1.0, 1.1, 1.2, 1.3) are end of life — no further bug fixes or security patches will be issued for them.
 
-## [Unreleased]
+## [2.2.0] - 2026-12-18
+
+### Added
+- Baseline gate: `debt:scan --generate-baseline[=path]` snapshots current debt and `debt:scan --baseline[=path]` exits 1 on any item not in that snapshot (default file `debt-baseline.json`). An item's identity is type + file + class + method; line numbers and descriptions are ignored, so shifting code does not trigger failures, and fixing debt never does. Regenerate the baseline after moving or renaming files. With `--format=agent` the payload gains `new_items`. A missing or invalid baseline exits 2.
+
+### Fixed
+- The project root is now resolved through symlinks before scanning, so relative file paths in reports and baselines are stable when the checkout is reached through a symlink (for example a Deployer `current/` directory).
 
 ### Changed
 - CI now runs PHPStan and Pint on every push and pull request.

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TechRaysLabs\DebtTracker\Agent;
 
 use Illuminate\Console\Command;
+use TechRaysLabs\DebtTracker\ValueObjects\DebtItem;
 use TechRaysLabs\DebtTracker\ValueObjects\ScanResult;
 
 /**
@@ -21,10 +22,13 @@ trait RendersAgentFormat
         return $this->option('format') === 'agent';
     }
 
-    protected function renderAgentPayload(AgentFormatSerializer $serializer, ScanResult $result, int $limit): void
+    /**
+     * @param  DebtItem[]|null  $newItems  Items beyond the baseline; null when --baseline is not used
+     */
+    protected function renderAgentPayload(AgentFormatSerializer $serializer, ScanResult $result, int $limit, ?array $newItems = null): void
     {
         $this->line(json_encode(
-            $serializer->serialize($result, $limit),
+            $serializer->serialize($result, $limit, $newItems),
             JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
         ));
     }

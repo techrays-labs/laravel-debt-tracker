@@ -24,16 +24,17 @@ final class AgentFormatSerializer
     /**
      * Builds the full agent-format payload for a scan result.
      *
+     * @param  DebtItem[]|null  $newItems  Items beyond the baseline; adds "new_items" only when not null
      * @return array<string, mixed>
      */
-    public function serialize(ScanResult $result, int $limit = 10): array
+    public function serialize(ScanResult $result, int $limit = 10, ?array $newItems = null): array
     {
         $allItems = array_merge([], ...array_map(
             static fn (FileDebtResult $f) => $f->items,
             $result->fileResults,
         ));
 
-        return [
+        $payload = [
             'schema_version' => self::SCHEMA_VERSION,
             'grade' => $result->grade,
             'total_score' => $result->totalScore,
@@ -48,6 +49,16 @@ final class AgentFormatSerializer
                 'generated_at' => $result->generatedAt->format(\DateTimeInterface::ATOM),
             ],
         ];
+
+        if ($newItems !== null) {
+            $relative = static fn (string $p): string => str_starts_with($p, $prefix = rtrim($result->projectPath, '/').'/') ? substr($p, strlen($prefix)) : $p;
+            $payload['new_items'] = array_map(
+                static fn (DebtItem $i) => ['type' => $i->type, 'file' => $relative($i->filePath), 'description' => $i->description],
+                $newItems,
+            );
+        }
+
+        return $payload;
     }
 
     /**
