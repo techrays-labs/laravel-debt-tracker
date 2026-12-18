@@ -2,6 +2,17 @@
 
 > **Support policy:** The `v2.x` line is actively maintained. All prior versions (1.0, 1.1, 1.2, 1.3) are end of life — no further bug fixes or security patches will be issued for them.
 
+## [2.2.1] - 2026-12-18
+
+No runtime change from 2.2.0. This release exists so the tag points at a commit where the full CI matrix (Laravel 10–13 × PHP 8.2–8.5) is green.
+
+### Fixed
+- Tests: the `new_items` agent-format test failed on Laravel 10 because `$this->artisan()` leaves a mocked console output bound there, so a later `Artisan::output()` came back empty. It now uses `Artisan::call()` throughout.
+
+### Changed
+- CI: the Tests workflow can now be run manually (`workflow_dispatch`).
+- The landing page now covers the baseline gate.
+
 ## [2.2.0] - 2026-12-18
 
 ### Added
