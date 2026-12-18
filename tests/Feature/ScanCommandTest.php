@@ -282,7 +282,9 @@ it('uses debt-baseline.json under base_path for a bare flag', function () {
 it('adds new_items to the agent payload only when --baseline is used', function () {
     scanFixtures();
     $file = baselineTmp();
-    $this->artisan('debt:scan', ['--generate-baseline' => $file]);
+    // Artisan::call, not $this->artisan(): on Laravel 10 the latter leaves a mocked console
+    // output bound, so a later Artisan::output() in the same test comes back empty.
+    Artisan::call('debt:scan', ['--generate-baseline' => $file]);
     editBaseline($file, function (array $d) {
         $d['items'][0]['count']--;
 
