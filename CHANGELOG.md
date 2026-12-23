@@ -2,6 +2,18 @@
 
 > **Support policy:** The `v2.x` line is actively maintained. All prior versions (1.0, 1.1, 1.2, 1.3) are end of life — no further bug fixes or security patches will be issued for them.
 
+## [3.0.0] - Unreleased
+
+### Changed
+- **Breaking:** PHP 8.3+ and Laravel 12 or 13 are now required. PHP 8.2 and Laravel 10/11 are no longer supported.
+- **Breaking:** `--format=compact` is removed, and `debt:scan` / `debt:summary` now exit 2 on any unknown `--format` value.
+- **Breaking:** the unused `detectors.git_age` config key is removed (a leftover key in a published config is ignored).
+- PHP files are now parsed with the host PHP version's grammar instead of 8.2.
+
+### Fixed
+- `git.enabled => false` now actually skips git blame.
+- The `ai_co_authors` config key is now honoured (it was ignored).
+
 ## [2.2.1] - 2026-12-18
 
 No runtime change from 2.2.0. This release exists so the tag points at a commit where the full CI matrix (Laravel 10–13 × PHP 8.2–8.5) is green.
