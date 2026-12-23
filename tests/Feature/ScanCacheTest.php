@@ -236,15 +236,43 @@ it('ignores a corrupt cache file', function (string $content) {
     expect(cachedEntry($root, 'app/Shop.php'))->not->toBeNull();
 })->with(['', '{"fingerprint":', '[]', '"text"', '{"fingerprint":"x","entries":3}']);
 
-it('scans again when a cached entry is malformed', function (mixed $detectors) {
+it('scans again when a cached entry is malformed', function (string $break) {
     $root = cacheProject();
     cacheTracker($root)->scan();
+    markCache($root);
     $data = json_decode((string) file_get_contents(cacheFile($root)), true);
-    $data['entries']["{$root}/app/Shop.php"]['detectors'] = $detectors;
+    $entry = &$data['entries']["{$root}/app/Shop.php"];
+
+    match ($break) {
+        'no commit' => $entry = array_diff_key($entry, ['commit' => 1]),
+        'null commit' => $entry['commit'] = null,
+        'no detectors' => $entry = array_diff_key($entry, ['detectors' => 1]),
+        'rows not a list' => $entry['detectors']['todos'] = ['a' => $entry['detectors']['todos'][0]],
+        'rows not an array' => $entry['detectors']['todos'] = 1,
+        'row not an array' => $entry['detectors']['todos'] = [1],
+        'row without a key' => $entry['detectors']['todos'][0] = array_diff_key($entry['detectors']['todos'][0], ['className' => 1]),
+        'row with a wrong type' => $entry['detectors']['todos'][0]['lineNumber'] = 'x',
+    };
+
+    unset($entry);
     file_put_contents(cacheFile($root), json_encode($data));
 
+    expect(cacheDescriptions($root))->toContain('TODO: inside a method');
     expectSameAsFresh($root);
-})->with([[null], [['todos' => 1]], [['todos' => [['nope' => 1]]]]]);
+})->with([
+    'no commit', 'null commit', 'no detectors', 'rows not a list', 'rows not an array',
+    'row not an array', 'row without a key', 'row with a wrong type',
+]);
+
+it('does not cache items of a file that was moved but not committed', function () {
+    $root = cacheProject();
+    exec('cd '.escapeshellarg($root).' && git mv app/Shop.php app/Moved.php 2>&1', $output, $exitCode);
+    expect($exitCode)->toBe(0);
+    cacheTracker($root)->scan();
+
+    expect(cachedEntry($root, 'app/Moved.php'))->toBeNull();
+    expectSameAsFresh($root);
+});
 
 it('neither reads nor writes the cache without it', function () {
     $root = cacheProject();

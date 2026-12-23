@@ -38,6 +38,9 @@ class FileAnalyzer
         DeadCodeDetector::class,
     ];
 
+    /** What a cached item holds; its path, and its age from `time`, are filled in on read. */
+    private const ROW = ['type', 'className', 'methodName', 'lineNumber', 'description', 'baseScore', 'gitAuthor', 'aiTool', 'time'];
+
     /** @var array<string, string> Detector name => its first failure */
     private array $warnings = [];
 
@@ -184,18 +187,21 @@ class FileAnalyzer
         }
 
         try {
-            $items = array_map(
-                fn (array $rows): array => array_map(fn (array $row): DebtItem => $this->fromRow($filePath, $row), $rows),
-                $entry['detectors'],
-            );
+            $items = array_map(fn (array $rows): array => array_is_list($rows)
+                ? array_map(fn (array $row): DebtItem => $this->fromRow($filePath, $row), $rows)
+                : throw new \UnexpectedValueException('Cached items are not a list'), $entry['detectors'] ?? null);
         } catch (\Throwable) {
             return null; // A damaged entry is only a miss.
         }
 
-        // Without items nothing came from git, so the two git calls are saved.
-        $current = ! $this->useGit || array_filter($items) === [] || $entry['commit'] === $this->gitReader->getFileCommit($filePath);
+        // Without items nothing came from git, so there is no commit to compare.
+        if (! $this->useGit || array_filter($items) === []) {
+            return $items;
+        }
 
-        return $current ? $items : null;
+        $commit = $this->gitReader->getFileCommit($filePath);
+
+        return $commit !== null && ($entry['commit'] ?? null) === $commit ? $items : null;
     }
 
     /**
@@ -233,10 +239,16 @@ class FileAnalyzer
         }
 
         $rows += $extend ? $this->cache?->get($filePath)['detectors'] ?? [] : [];
+        $commit = $this->useGit && array_filter($rows) !== [] ? $this->gitReader->getFileCommit($filePath) : null;
+
+        // A staged rename has blame but no commit of its own yet, so nothing would tell when its history changes.
+        if ($this->useGit && $commit === null && array_filter($rows) !== []) {
+            return;
+        }
 
         $this->cache?->put($filePath, [
             'hash' => $hash,
-            'commit' => $this->useGit && array_filter($rows) !== [] ? $this->gitReader->getFileCommit($filePath) : null,
+            'commit' => $commit,
             'detectors' => $rows,
         ]);
     }
@@ -248,6 +260,10 @@ class FileAnalyzer
      */
     private function fromRow(string $filePath, array $row): DebtItem
     {
+        if (array_diff_key(array_flip(self::ROW), $row) !== []) {
+            throw new \UnexpectedValueException('Incomplete cached item');
+        }
+
         $ageDays = $this->useGit ? $this->gitReader->daysSince($row['time']) : 0;
         $ageBand = $this->gitReader->resolveAgeBand($ageDays);
 
