@@ -197,12 +197,12 @@ it('refuses while a git operation is in progress', function (string $marker) {
 })->with(['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply']);
 
 it('says where it is and what was written when a write fails', function () {
-    chmod($this->root.'/app/Invoice.php', 0444);
+    chmod($this->root.'/app/Order.php', 0444);
 
     [$code, $output] = applyRun();
 
     expect($code)->toBe(2)
-        ->and($output)->toContain('Could not write app/Invoice.php')->toContain($this->today)->toContain('Written: app/Order.php')
+        ->and($output)->toContain('Could not write app/Order.php')->toContain($this->today)->toContain('Written: app/Invoice.php')
         ->and(applyGit($this->root, 'branch --show-current'))->toBe($this->today);
 })->skip(fn () => function_exists('posix_geteuid') && posix_geteuid() === 0, 'root can write a read-only file');
 
