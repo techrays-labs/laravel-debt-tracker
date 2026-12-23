@@ -26,3 +26,20 @@ it('reports an unreadable Clover report in the warnings of the last scan only', 
 
     expect($tracker->warnings())->toBe([]);
 });
+
+it('skips an unparsable file and reports it in the warnings of the last scan only', function () {
+    file_put_contents($this->root.'/app/Bad.php', "<?php\n// TODO hidden\nclass {{{");
+    file_put_contents($this->root.'/app/Ok.php', "<?php\n// TODO visible\n");
+    $tracker = new DebtTracker(['project_root' => $this->root, 'git' => ['enabled' => false]]);
+
+    $result = $tracker->scan(onlyDetectors: ['todos']);
+
+    expect(array_map(fn ($f) => $f->relativePath, $result->fileResults))->toBe(['app/Ok.php'])
+        ->and($tracker->warnings())->toHaveCount(1)
+        ->and($tracker->warnings()[0])->toContain('Bad.php');
+
+    unlink($this->root.'/app/Bad.php');
+    $tracker->scan(onlyDetectors: ['todos']);
+
+    expect($tracker->warnings())->toBe([]);
+});
