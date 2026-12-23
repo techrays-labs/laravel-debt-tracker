@@ -4,6 +4,9 @@
 
 ## [3.0.0] - Unreleased
 
+### Added
+- Coverage from a Clover report: set `coverage.clover_path` and public methods the report shows as not executed are flagged. Files absent from the report use the test file heuristic.
+
 ### Changed
 - **Breaking:** PHP 8.3+ and Laravel 12 or 13 are now required. PHP 8.2 and Laravel 10/11 are no longer supported.
 - **Breaking:** `--format=compact` is removed, and `debt:scan` / `debt:summary` now exit 2 on any unknown `--format` value.
