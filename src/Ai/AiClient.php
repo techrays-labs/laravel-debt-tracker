@@ -34,7 +34,7 @@ class AiClient
 
         try {
             // No redirects: they would resend the source code to wherever the server points.
-            $request = $this->http->timeout(self::TIMEOUT)->withoutRedirecting()->withToken($this->config->apiKey);
+            $request = $this->http->timeout(self::TIMEOUT)->withoutRedirecting()->withToken($this->config->apiKey->getValue());
 
             $response = $anthropic
                 ? $request->withHeaders(['anthropic-version' => self::ANTHROPIC_VERSION])->post($this->config->baseUrl.'/v1/messages', [
