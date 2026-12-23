@@ -6,13 +6,14 @@ namespace TechRaysLabs\DebtTracker\Detectors;
 
 use PhpParser\Node\Stmt;
 use TechRaysLabs\DebtTracker\Analyzers\AstParser;
+use TechRaysLabs\DebtTracker\Analyzers\CloverReport;
 use TechRaysLabs\DebtTracker\Detectors\Contracts\DetectorInterface;
 use TechRaysLabs\DebtTracker\Git\GitBlameReader;
 use TechRaysLabs\DebtTracker\Support\PathMatcher;
 use TechRaysLabs\DebtTracker\ValueObjects\DebtItem;
 
 /**
- * Detects missing test coverage using file-system heuristics (no runtime required).
+ * Detects missing test coverage from a Clover report, falling back to file-system heuristics.
  */
 class CoverageDetector implements DetectorInterface
 {
@@ -31,6 +32,7 @@ class CoverageDetector implements DetectorInterface
         private readonly string $projectRoot = '',
         /** @var string[] */
         private readonly array $excludePaths = [],
+        private readonly ?CloverReport $clover = null,
     ) {}
 
     public function getName(): string
@@ -76,6 +78,7 @@ class CoverageDetector implements DetectorInterface
         }
 
         $items = [];
+        $executed = $this->clover?->methods($filePath);
 
         foreach ($classes as $class) {
             $className = $class->name?->name;
@@ -85,12 +88,40 @@ class CoverageDetector implements DetectorInterface
             }
 
             $fqn = $class->namespacedName?->toString();
-            $testFile = $this->findTestFile($className);
 
             $ageDays = $git ? ($git->getFileAge($filePath) ?? 0) : 0;
             $ageBand = $git ? $git->resolveAgeBand($ageDays) : 'fresh';
             $multiplier = $git ? $git->resolveAgeMultiplier($ageBand) : 1.0;
             $author = null;
+
+            if ($executed !== null) {
+                foreach ($astParser->getMethods($class) as $method) {
+                    $methodName = $method->name->name;
+
+                    // PHPUnit omits methods with no executable lines, so only an explicit false is uncovered.
+                    if (! $method->isPublic() || $methodName === '__construct' || ($executed[$methodName] ?? true)) {
+                        continue;
+                    }
+
+                    $items[] = new DebtItem(
+                        type: 'coverage',
+                        filePath: $filePath,
+                        className: $fqn,
+                        methodName: $methodName,
+                        lineNumber: $method->getStartLine(),
+                        description: "Public method {$className}::{$methodName}() is not executed by the coverage report",
+                        baseScore: 4,
+                        ageMultiplier: $multiplier,
+                        ageBand: $ageBand,
+                        ageDays: $ageDays,
+                        gitAuthor: $author,
+                    );
+                }
+
+                continue;
+            }
+
+            $testFile = $this->findTestFile($className);
 
             if ($testFile === null) {
                 $items[] = new DebtItem(

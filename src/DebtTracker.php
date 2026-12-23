@@ -8,6 +8,7 @@ use Closure;
 use Symfony\Component\Finder\Finder;
 use TechRaysLabs\DebtTracker\Analyzers\AstParser;
 use TechRaysLabs\DebtTracker\Analyzers\ClassAnalyzer;
+use TechRaysLabs\DebtTracker\Analyzers\CloverReport;
 use TechRaysLabs\DebtTracker\Analyzers\FileAnalyzer;
 use TechRaysLabs\DebtTracker\Analyzers\TraitUsageIndex;
 use TechRaysLabs\DebtTracker\Detectors\ComplexityDetector;
@@ -201,6 +202,7 @@ class DebtTracker
             enabled: $isEnabled('coverage'),
             projectRoot: $projectRoot,
             excludePaths: $this->config['exclude_paths'] ?? [],
+            clover: $isEnabled('coverage') ? $this->loadClover($projectRoot) : null,
         );
 
         $all[] = new DependencyDetector(
@@ -224,6 +226,31 @@ class DebtTracker
         );
 
         return $all;
+    }
+
+    private function loadClover(string $projectRoot): ?CloverReport
+    {
+        $path = $this->config['coverage']['clover_path'] ?? null;
+
+        if (! $path) {
+            return null;
+        }
+
+        if (! preg_match('#^([a-z]:)?[/\\\\]#i', $path)) {
+            $path = $projectRoot.DIRECTORY_SEPARATOR.$path;
+        }
+
+        $report = CloverReport::load($path, $projectRoot);
+
+        if ($report === null) {
+            $message = "DebtTracker: cannot read Clover report {$path}; using the test file heuristic";
+
+            // Silenced because Laravel turns a warning into an exception; error_log still shows it.
+            @trigger_error($message, E_USER_WARNING);
+            error_log($message);
+        }
+
+        return $report;
     }
 
     /**

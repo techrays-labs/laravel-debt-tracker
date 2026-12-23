@@ -20,6 +20,10 @@ return [
         'enabled' => true,
         'blame_timeout' => 30,
     ],
+    'coverage' => [
+        // Clover XML report (relative to the project root). null uses the test file heuristic.
+        'clover_path' => null,
+    ],
     'export' => [
         'path' => base_path('DEBT_REPORT.md'),
         'json_path' => base_path('DEBT_REPORT.json'),
