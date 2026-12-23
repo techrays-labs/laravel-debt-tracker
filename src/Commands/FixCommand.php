@@ -6,6 +6,7 @@ namespace TechRaysLabs\DebtTracker\Commands;
 
 use DateTimeImmutable;
 use Illuminate\Console\Command;
+use Illuminate\Contracts\Config\Repository;
 use Illuminate\Http\Client\Factory;
 use InvalidArgumentException;
 use RuntimeException;
@@ -38,7 +39,7 @@ class FixCommand extends Command
 
     protected $description = 'Show AI-proposed fixes for your highest scoring debt';
 
-    public function handle(DebtTracker $tracker, FileSender $sender, SecretScanner $scanner, Factory $http, FixBranch $git): int
+    public function handle(DebtTracker $tracker, FileSender $sender, SecretScanner $scanner, Factory $http, FixBranch $git, Repository $settings): int
     {
         $apply = (bool) $this->option('apply');
 
@@ -46,7 +47,7 @@ class FixCommand extends Command
             $root = (string) realpath(base_path());
 
             if ($apply) {
-                $this->assertCanApply($git, $root);
+                $this->assertCanApply($git, $root, $settings);
             }
 
             $config = $this->laravel->make(AiConfig::class);
@@ -149,17 +150,25 @@ class FixCommand extends Command
     }
 
     /** @throws InvalidArgumentException when --apply must not run */
-    private function assertCanApply(FixBranch $git, string $root): void
+    private function assertCanApply(FixBranch $git, string $root, Repository $settings): void
     {
         if ($this->option('dry-run')) {
             throw new InvalidArgumentException('Pass either --apply or --dry-run, not both.');
         }
 
-        if ($this->laravel->environment('production')) {
+        // Both: --env=local changes the environment but not a cached config's app.env.
+        if ($this->laravel->environment('production') || $settings->get('app.env') === 'production') {
             throw new InvalidArgumentException('--apply does not run in production; nothing was sent or changed.');
         }
 
-        if (! $git->isClean($root)) {
+        $clean = $git->isClean($root);
+        $operation = $git->inProgress($root);
+
+        if ($operation !== null) {
+            throw new InvalidArgumentException("--apply cannot run while a {$operation} is in progress: finish or abort it first. Nothing was sent or changed.");
+        }
+
+        if (! $clean) {
             throw new InvalidArgumentException('--apply needs a clean git working tree: commit or remove your changes and untracked files first. Nothing was sent or changed.');
         }
     }
@@ -202,13 +211,15 @@ class FixCommand extends Command
      */
     private function apply(FixBranch $git, string $root, array $fixes, bool $allFailed): int
     {
+        $proposed = $fixes !== [];
+
         // Checked before branching, so that no branch is made for nothing.
         $fixes = array_filter($fixes, fn (string $relative) => $this->unchanged($git, $root, $relative, $fixes[$relative][0]), ARRAY_FILTER_USE_KEY);
 
         if ($fixes === []) {
             $this->info('No fix to apply; no branch was created.');
 
-            return $allFailed ? self::INVALID : self::SUCCESS;
+            return $proposed || $allFailed ? self::INVALID : self::SUCCESS;
         }
 
         try {

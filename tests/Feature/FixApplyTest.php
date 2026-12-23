@@ -17,6 +17,13 @@ function applyGit(string $root, string $args): string
     return implode("\n", $output);
 }
 
+function applyHook(string $root, string $script): void
+{
+    File::ensureDirectoryExists("{$root}/.git/hooks");
+    File::put("{$root}/.git/hooks/post-checkout", "#!/bin/sh\n{$script}\n");
+    chmod("{$root}/.git/hooks/post-checkout", 0755);
+}
+
 beforeEach(function () {
     // Neither the tests nor the command may pick up the developer's git config.
     putenv('GIT_CONFIG_GLOBAL=/dev/null');
@@ -81,8 +88,9 @@ it('refuses before sending anything', function (Closure $arrange, string $reason
     Http::assertNothingSent();
 })->with([
     'dirty tree' => [fn ($test) => File::append($test->root.'/app/Order.php', "\n"), 'clean git'],
+    'production config with --env=local' => [fn () => config(['app.env' => 'production']), 'production'],
     'untracked file' => [fn ($test) => File::put($test->root.'/notes.txt', 'x'), 'clean git'],
-    'not a git repository' => [fn ($test) => File::deleteDirectory($test->root.'/.git'), 'clean git'],
+    'not a git repository' => [fn ($test) => File::deleteDirectory($test->root.'/.git'), 'Not a git repository, or git failed: fatal:'],
     'production' => [fn ($test) => app()->detectEnvironment(fn () => 'production'), 'production'],
 ]);
 
@@ -145,6 +153,49 @@ it('skips a file that changed since it was read', function () {
         ->and(File::get($this->root.'/app/Invoice.php'))->toContain('return 2');
 });
 
+it('exits 2 when every fix is dropped before branching', function () {
+    fixProvider(function (string $path, string $source) {
+        File::append($this->root.'/'.$path, "// edited meanwhile\n");
+
+        return fixReply("```php\n".str_replace('return 1', 'return 2', $source).'```');
+    });
+
+    [$code, $output] = applyRun();
+
+    expect($code)->toBe(2)->and($output)->toContain('no branch was created')
+        ->and(applyGit($this->root, 'branch --format="%(refname:short)"'))->toBe('master');
+});
+
+it('exits 2 when every fix is dropped after branching', function () {
+    // The hook edits both files as the new branch is checked out.
+    applyHook($this->root, "echo '// hook' >> app/Order.php\necho '// hook' >> app/Invoice.php");
+
+    [$code, $output] = applyRun();
+
+    expect($code)->toBe(2)->and($output)->toContain("Nothing was written. You are on branch {$this->today}.");
+});
+
+it('carries on when a post-checkout hook fails after the switch', function () {
+    applyHook($this->root, 'exit 1');
+
+    [$code] = applyRun();
+
+    expect($code)->toBe(0)
+        ->and(applyGit($this->root, 'branch --show-current'))->toBe($this->today)
+        ->and(File::get($this->root.'/app/Order.php'))->toContain('return 2');
+});
+
+it('refuses while a git operation is in progress', function (string $marker) {
+    // None of these shows in git status.
+    File::put("{$this->root}/.git/{$marker}", applyGit($this->root, 'rev-parse HEAD')."\n");
+
+    [$code, $output] = applyRun();
+
+    expect($code)->toBe(2)->and($output)->toContain('in progress')
+        ->and(File::exists("{$this->root}/.git/{$marker}"))->toBeTrue();
+    Http::assertNothingSent();
+})->with(['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply']);
+
 it('says where it is and what was written when a write fails', function () {
     chmod($this->root.'/app/Invoice.php', 0444);
 
@@ -153,7 +204,7 @@ it('says where it is and what was written when a write fails', function () {
     expect($code)->toBe(2)
         ->and($output)->toContain('Could not write app/Invoice.php')->toContain($this->today)->toContain('Written: app/Order.php')
         ->and(applyGit($this->root, 'branch --show-current'))->toBe($this->today);
-});
+})->skip(fn () => function_exists('posix_geteuid') && posix_geteuid() === 0, 'root can write a read-only file');
 
 it('tells a clean tree from a dirty one', function () {
     $branch = new FixBranch;
@@ -163,7 +214,17 @@ it('tells a clean tree from a dirty one', function () {
     File::put($this->root.'/new.txt', 'x');
 
     expect($branch->isClean($this->root))->toBeFalse()
-        ->and($branch->isClean(tempProject([])))->toBeFalse();
+        ->and(fn () => $branch->isClean(tempProject([])))->toThrow(RuntimeException::class, 'Not a git repository');
+});
+
+it('names the git operation in progress', function () {
+    $branch = new FixBranch;
+
+    expect($branch->inProgress($this->root))->toBeNull();
+
+    File::put($this->root.'/.git/MERGE_HEAD', applyGit($this->root, 'rev-parse HEAD')."\n");
+
+    expect($branch->inProgress($this->root))->toBe('merge');
 });
 
 it('creates and switches to the next free branch', function () {
