@@ -85,7 +85,7 @@ class MarkdownReporter
             '## Executive Summary',
             '',
             $gradeDesc,
-            "The project scored **{$score}** total debt points, estimated at approximately **{$hours} developer hours** to remediate.",
+            ($grade === 'N/A' ? 'The changed files' : 'The project')." scored **{$score}** total debt points, estimated at approximately **{$hours} developer hours** to remediate.",
         ];
 
         if ($topFile !== null) {

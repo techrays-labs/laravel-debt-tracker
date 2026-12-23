@@ -72,12 +72,43 @@ function sinceFiles(array $payload, string $root): array
     return $files;
 }
 
-it('lists files changed since the merge base, project-relative', function () {
+it('lists files changed or deleted since the merge base, project-relative', function () {
     $root = sinceProject();
     $files = (new ChangedFiles)->since($root, 'base');
     sort($files);
 
-    expect($files)->toBe(['app/Dirty.php', 'app/My Ünicode File.php', 'app/New.php']);
+    expect($files)->toBe(['app/Dirty.php', 'app/Gone.php', 'app/My Ünicode File.php', 'app/New.php']);
+});
+
+it('lists a deleted composer.lock so dependencies are checked', function () {
+    $root = sinceProject();
+    unlink("{$root}/composer.lock");
+
+    expect((new ChangedFiles)->since($root, 'base'))->toContain('composer.lock');
+});
+
+it('lists both names of a git mv and reports only the new one', function () {
+    $root = sinceProject();
+    sinceGit($root, 'mv', 'app/Same.php', 'app/Moved.php');
+
+    expect((new ChangedFiles)->since($root, 'base'))->toContain('app/Same.php', 'app/Moved.php')
+        ->and(sinceFiles(sinceAgent()[1], $root))->toContain('app/Moved.php')->not->toContain('app/Same.php');
+});
+
+it('exits 2 with agent JSON when git is not on PATH', function () {
+    $root = sinceProject();
+    $path = getenv('PATH');
+    putenv("PATH={$root}/no-bin");
+
+    try {
+        [$exit, $payload] = sinceAgent();
+    } finally {
+        putenv("PATH={$path}");
+    }
+
+    expect($exit)->toBe(2)
+        ->and($payload['error']['code'] ?? null)->toBe('INVALID_OPTION')
+        ->and($payload['error']['message'])->toContain('git could not be started');
 });
 
 it('diffs from the merge base, relative to a project below the repo root', function () {
@@ -153,7 +184,7 @@ it('says the grade is not shown in text output and exports', function () {
     $json = json_decode(file_get_contents("{$root}/r.json"), true);
 
     expect($output)->toContain('Grade not shown for --since')->not->toContain('N/A')->not->toContain('pts/1k')
-        ->and($markdown)->toContain('Grade not shown for --since')->not->toContain('img.shields.io')->not->toContain('pts/1k')->not->toContain('emergency')
+        ->and($markdown)->toContain('Grade not shown for --since')->toContain('The changed files scored')->not->toContain('The project scored')->not->toContain('img.shields.io')->not->toContain('pts/1k')->not->toContain('emergency')
         ->and($json['grade'])->toBe('N/A')
         ->and($json['density'])->toBeNull();
 });
