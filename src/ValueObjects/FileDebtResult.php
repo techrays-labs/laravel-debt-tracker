@@ -15,6 +15,7 @@ final class FileDebtResult
      * @param  DebtItem[]  $items  All debt items found in this file
      * @param  int  $totalScore  Sum of all item final scores
      * @param  int  $itemCount  Number of debt items detected
+     * @param  int  $ignoredCount  Items suppressed by inline ignores
      */
     public function __construct(
         public readonly string $filePath,
@@ -22,6 +23,7 @@ final class FileDebtResult
         public readonly array $items,
         public readonly int $totalScore,
         public readonly int $itemCount,
+        public readonly int $ignoredCount = 0,
     ) {}
 
     /**

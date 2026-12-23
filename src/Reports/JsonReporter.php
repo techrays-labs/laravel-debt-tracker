@@ -56,6 +56,7 @@ class JsonReporter
             'estimated_hours' => round($result->estimatedHours, 1),
             'file_count' => count($result->fileResults),
             'item_count' => $result->totalItems(),
+            'ignored_count' => $result->ignoredCount,
             'by_category' => $byCategoryData,
             'authors' => $authorData,
             'ai_tools' => $aiToolData,

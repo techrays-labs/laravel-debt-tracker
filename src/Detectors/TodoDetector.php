@@ -65,26 +65,7 @@ class TodoDetector implements DetectorInterface
                     $keyword = strtoupper($matches[1]);
                     $description = trim(substr($matches[2], 0, 200));
 
-                    $ageDays = $git ? ($git->getLineAge($filePath, $lineNumber) ?? 0) : 0;
-                    $ageBand = $git ? $git->resolveAgeBand($ageDays) : 'fresh';
-                    $multiplier = $git ? $git->resolveAgeMultiplier($ageBand) : 1.0;
-                    $author = $git ? $git->getLineAuthor($filePath, $lineNumber) : null;
-                    $aiTool = $git ? $git->getLineAiTool($filePath, $lineNumber) : null;
-
-                    $items[] = new DebtItem(
-                        type: 'todo',
-                        filePath: $filePath,
-                        className: null,
-                        methodName: null,
-                        lineNumber: $lineNumber,
-                        description: "{$keyword}: {$description}",
-                        baseScore: self::BASE_SCORE,
-                        ageMultiplier: $multiplier,
-                        ageBand: $ageBand,
-                        ageDays: $ageDays,
-                        gitAuthor: $author,
-                        aiTool: $aiTool,
-                    );
+                    $items[] = $this->itemAt($filePath, $lineNumber, "{$keyword}: {$description}", $git);
 
                     // Only match the first pattern per line to avoid duplicates.
                     break;
@@ -93,5 +74,29 @@ class TodoDetector implements DetectorInterface
         }
 
         return $items;
+    }
+
+    /**
+     * Builds a todo item for a line, aged by git blame.
+     */
+    public function itemAt(string $filePath, int $lineNumber, string $description, ?GitBlameReader $git): DebtItem
+    {
+        $ageDays = $git ? ($git->getLineAge($filePath, $lineNumber) ?? 0) : 0;
+        $ageBand = $git ? $git->resolveAgeBand($ageDays) : 'fresh';
+
+        return new DebtItem(
+            type: 'todo',
+            filePath: $filePath,
+            className: null,
+            methodName: null,
+            lineNumber: $lineNumber,
+            description: $description,
+            baseScore: self::BASE_SCORE,
+            ageMultiplier: $git ? $git->resolveAgeMultiplier($ageBand) : 1.0,
+            ageBand: $ageBand,
+            ageDays: $ageDays,
+            gitAuthor: $git?->getLineAuthor($filePath, $lineNumber),
+            aiTool: $git?->getLineAiTool($filePath, $lineNumber),
+        );
     }
 }

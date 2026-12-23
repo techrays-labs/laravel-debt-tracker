@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TechRaysLabs\DebtTracker\Analyzers;
 
 use TechRaysLabs\DebtTracker\Detectors\Contracts\DetectorInterface;
+use TechRaysLabs\DebtTracker\Detectors\TodoDetector;
 use TechRaysLabs\DebtTracker\Git\GitBlameReader;
 use TechRaysLabs\DebtTracker\Scoring\ScoreCalculator;
 use TechRaysLabs\DebtTracker\ValueObjects\DebtItem;
@@ -27,6 +28,7 @@ class FileAnalyzer
         private readonly bool $useGit = true,
         private readonly ?TraitUsageIndex $traitUsage = null,
         private readonly ItemLocator $itemLocator = new ItemLocator,
+        private readonly InlineIgnores $inlineIgnores = new InlineIgnores,
     ) {}
 
     /**
@@ -62,6 +64,9 @@ class FileAnalyzer
             }
         }
 
+        $ignores = $this->inlineIgnores->filter((string) @file_get_contents($filePath), $ast, $allItems);
+        $allItems = array_merge($ignores['items'], $this->reasonlessIgnores($filePath, $ignores['invalid'], $context['git']));
+
         $allItems = array_map(fn (DebtItem $item) => $item->className === null
             ? $item->withLocation(...$this->itemLocator->locate($ast, $item->lineNumber))
             : $item, $allItems);
@@ -74,7 +79,28 @@ class FileAnalyzer
             items: $allItems,
             totalScore: $totalScore,
             itemCount: count($allItems),
+            ignoredCount: $ignores['ignored'],
         );
+    }
+
+    /**
+     * Reports ignore comments without a reason, as part of the todos detector.
+     *
+     * @param  int[]  $lines
+     * @return DebtItem[]
+     */
+    private function reasonlessIgnores(string $filePath, array $lines, ?GitBlameReader $git): array
+    {
+        foreach ($this->detectors as $detector) {
+            if ($detector instanceof TodoDetector && $detector->isEnabled()) {
+                return array_map(
+                    static fn (int $line) => $detector->itemAt($filePath, $line, '@debt-ignore without a reason', $git),
+                    $lines,
+                );
+            }
+        }
+
+        return [];
     }
 
     private function toRelative(string $absolutePath): string

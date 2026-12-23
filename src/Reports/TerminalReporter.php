@@ -53,6 +53,7 @@ class TerminalReporter
             ."    Est. Hours: <options=bold>{$hours}h</>"
             ."    Files: <options=bold>{$files}</>"
             ."    Items: <options=bold>{$items}</>"
+            ."    Ignored: <options=bold>{$result->ignoredCount}</>"
         );
         $this->output->writeln('');
     }

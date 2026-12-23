@@ -98,6 +98,7 @@ class DebtTracker
         // Scan PHP files
         $fileResults = [];
         $scannedLines = 0;
+        $ignoredCount = 0;
 
         $totalFiles = count($phpFiles);
 
@@ -107,6 +108,7 @@ class DebtTracker
             }
 
             $result = $fileAnalyzer->analyze($file);
+            $ignoredCount += $result->ignoredCount;
 
             if (! $astParser->failed($file)) {
                 $scannedLines += count(file($file) ?: []);
@@ -192,6 +194,7 @@ class DebtTracker
             byAiTool: $byAiTool,
             scannedLines: $scannedLines,
             density: $density,
+            ignoredCount: $ignoredCount,
         );
     }
 
