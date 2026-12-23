@@ -48,12 +48,18 @@ final class DebtResultLookup
     {
         $result = $this->tracker->scan();
 
+        $short = null;
+
         foreach ($result->classResults as $classResult) {
-            if ($classResult->fullyQualifiedName === $fqn || $classResult->className === $fqn) {
+            if ($classResult->fullyQualifiedName === $fqn) {
                 return $classResult;
+            }
+
+            if ($classResult->className === $fqn) {
+                $short ??= $classResult;
             }
         }
 
-        return null;
+        return $short;
     }
 }

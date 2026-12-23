@@ -44,9 +44,7 @@ it('findFile throws when the file does not exist', function () {
 })->throws(InvalidArgumentException::class);
 
 it('findClass locates a known fixture class by name', function () {
-    // ClassAnalyzer currently sets fullyQualifiedName == className (no
-    // namespace prefix is captured by the detectors); the bare name is what
-    // ShowClassCommand's existing lookup already matches against.
+    // The bare name still matches, as a convenience on top of the FQN.
     $result = makeLookup()->findClass('LookupFixture');
 
     expect($result)->not->toBeNull()

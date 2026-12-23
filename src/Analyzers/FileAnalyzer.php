@@ -7,6 +7,7 @@ namespace TechRaysLabs\DebtTracker\Analyzers;
 use TechRaysLabs\DebtTracker\Detectors\Contracts\DetectorInterface;
 use TechRaysLabs\DebtTracker\Git\GitBlameReader;
 use TechRaysLabs\DebtTracker\Scoring\ScoreCalculator;
+use TechRaysLabs\DebtTracker\ValueObjects\DebtItem;
 use TechRaysLabs\DebtTracker\ValueObjects\FileDebtResult;
 
 /**
@@ -25,6 +26,7 @@ class FileAnalyzer
         private readonly string $projectRoot = '',
         private readonly bool $useGit = true,
         private readonly ?TraitUsageIndex $traitUsage = null,
+        private readonly ItemLocator $itemLocator = new ItemLocator,
     ) {}
 
     /**
@@ -54,6 +56,12 @@ class FileAnalyzer
             } catch (\Throwable) {
                 // Never let a detector crash the entire scan.
             }
+        }
+
+        if ($ast !== null) {
+            $allItems = array_map(fn (DebtItem $item) => $item->className === null
+                ? $item->withLocation(...$this->itemLocator->locate($ast, $item->lineNumber))
+                : $item, $allItems);
         }
 
         $totalScore = $this->scoreCalculator->calculate($allItems);

@@ -9,6 +9,7 @@
 - **Breaking:** `--format=compact` is removed, and `debt:scan` / `debt:summary` now exit 2 on any unknown `--format` value.
 - **Breaking:** the unused `detectors.git_age` config key is removed (a leftover key in a published config is ignored).
 - PHP files are now parsed with the host PHP version's grammar instead of 8.2.
+- **Breaking:** an item's `className` (`class_name` in the agent format) is now the fully qualified name, and line-level items (TODO, security, N+1, dead code) now carry their class and method. Classes with the same short name are no longer merged. Baselines must be regenerated.
 
 ### Fixed
 - `git.enabled => false` now actually skips git blame.

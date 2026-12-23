@@ -75,7 +75,7 @@ class ComplexityDetector implements DetectorInterface
         ?GitBlameReader $git,
     ): array {
         $items = [];
-        $className = $class->name !== null ? $class->name->name : 'Anonymous';
+        $className = $class->namespacedName?->toString() ?? 'Anonymous';
 
         // God class check
         $classLine = $class->getStartLine();
