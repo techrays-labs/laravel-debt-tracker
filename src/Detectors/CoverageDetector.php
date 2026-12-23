@@ -23,11 +23,14 @@ class CoverageDetector implements DetectorInterface
         'app/Console/Kernel.php',
     ];
 
+    /** @var array<string, string>|null Test file basename => path, built on first use. */
+    private ?array $testFiles = null;
+
     public function __construct(
         private readonly bool $enabled = true,
         private readonly string $projectRoot = '',
         /** @var string[] */
-        private readonly array $excludePaths = self::DEFAULT_EXCLUDED,
+        private readonly array $excludePaths = [],
     ) {}
 
     public function getName(): string
@@ -140,7 +143,7 @@ class CoverageDetector implements DetectorInterface
 
     private function isExcluded(string $filePath): bool
     {
-        foreach ($this->excludePaths as $excluded) {
+        foreach (array_merge(self::DEFAULT_EXCLUDED, $this->excludePaths) as $excluded) {
             if (PathMatcher::matches($filePath, $excluded)) {
                 return true;
             }
@@ -171,19 +174,27 @@ class CoverageDetector implements DetectorInterface
             }
         }
 
-        // Recursive search
+        $this->testFiles ??= $this->indexTestFiles($tests);
+
+        return $this->testFiles[$className.'Test.php'] ?? $this->testFiles[$className.'Spec.php'] ?? null;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function indexTestFiles(string $tests): array
+    {
         $iterator = new \RecursiveIteratorIterator(
             new \RecursiveDirectoryIterator($tests, \RecursiveDirectoryIterator::SKIP_DOTS)
         );
 
+        $files = [];
+
         foreach ($iterator as $file) {
-            $name = $file->getFilename();
-            if ($name === $className.'Test.php' || $name === $className.'Spec.php') {
-                return $file->getRealPath();
-            }
+            $files[$file->getFilename()] ??= $file->getPathname();
         }
 
-        return null;
+        return $files;
     }
 
     private function methodReferencedInTest(string $methodName, string $testContent): bool

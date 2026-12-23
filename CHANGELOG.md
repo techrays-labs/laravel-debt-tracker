@@ -13,6 +13,8 @@
 ### Fixed
 - `git.enabled => false` now actually skips git blame.
 - The `ai_co_authors` config key is now honoured (it was ignored).
+- Setting `exclude_paths` no longer drops the coverage detector's built-in exclusions (`app/Http/Middleware`, `app/Providers`, `app/Console/Kernel.php`), so coverage debt for those files disappears.
+- The coverage detector indexes `tests/` once per scan instead of once per class without a matching test file.
 
 ## [2.2.1] - 2026-12-18
 

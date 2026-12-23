@@ -66,3 +66,28 @@ it('returns empty when disabled', function () use ($fixtureDir) {
 
     expect($items)->toBeEmpty();
 });
+
+it('keeps built-in exclusions when exclude_paths is set', function () use ($fixtureDir) {
+    $context = buildCoverageContext($fixtureDir.'/CleanFile.php');
+    $detector = new CoverageDetector(excludePaths: ['app/Legacy']);
+
+    expect($detector->detect('app/Providers/X.php', $context))->toBeEmpty()
+        ->and($detector->detect('app/Legacy/Y.php', $context))->toBeEmpty();
+});
+
+it('finds a test file nested below Unit and Feature', function () use ($fixtureDir) {
+    $root = sys_get_temp_dir().'/debt-coverage-'.uniqid();
+    mkdir($root.'/tests/Unit/Deep', 0777, true);
+    file_put_contents($root.'/tests/Unit/Deep/CleanFileSpec.php', '<?php');
+
+    $filePath = $fixtureDir.'/CleanFile.php';
+    $items = (new CoverageDetector(projectRoot: $root))->detect($filePath, buildCoverageContext($filePath));
+
+    unlink($root.'/tests/Unit/Deep/CleanFileSpec.php');
+    rmdir($root.'/tests/Unit/Deep');
+    rmdir($root.'/tests/Unit');
+    rmdir($root.'/tests');
+    rmdir($root);
+
+    expect(array_filter($items, fn ($i) => str_contains($i->description, 'No test file')))->toBeEmpty();
+});
