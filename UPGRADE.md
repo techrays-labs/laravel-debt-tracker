@@ -1,5 +1,35 @@
 # Upgrade Guide
 
+## Upgrading to 3.0 from 2.x
+
+3.0 has breaking changes, and the `2.x` line is now end of life.
+
+1. **Requirements:** PHP 8.3+ and Laravel 12 or 13. On PHP 8.2 or Laravel 10/11, upgrade those first.
+2. Bump the constraint:
+
+   ```bash
+   composer require --dev "techrays-labs/laravel-debt-tracker:^3.0"
+   ```
+
+3. **Regenerate your baseline**, if you use one. 2.x baselines exit `2`:
+
+   ```bash
+   php artisan debt:scan --generate-baseline
+   ```
+
+4. **Replace `--format=compact`.** It is removed, and `debt:scan` / `debt:summary` now exit `2` on any unknown `--format` value.
+5. **Check your gate.** The grade now comes from score per 1,000 lines (A up to 10, B up to 30, C up to 60, D up to 100, then F), not the total score, so your grade may change. Tune it with the `grades` config key. `--max-score` is unchanged.
+
+Also changed:
+
+- `detectors.git_age` is removed. A leftover key in a published config is ignored; new keys (`grades`, `coverage`, `custom_detectors`, `ai`, `export.sarif_path`) have defaults, so republishing is optional.
+- Class names in items (`className`, agent `class_name`) are fully qualified.
+- The agent `schema_version` is `1.1`; fields were only added.
+- The `debt:summary` line now includes `Density`; update anything that parses it.
+- Coverage exclusions are additive: setting `exclude_paths` no longer drops the built-in ones, so coverage debt for `app/Http/Middleware`, `app/Providers` and `app/Console/Kernel.php` disappears.
+
+See [CHANGELOG.md](CHANGELOG.md) for what is new.
+
 ## Upgrading to 2.0 from 1.x
 
 **No code or config changes required — upgrade by bumping the version constraint.**

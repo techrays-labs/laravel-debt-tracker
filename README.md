@@ -17,9 +17,9 @@
     <img src="https://img.shields.io/packagist/dt/techrays-labs/laravel-debt-tracker?style=for-the-badge" alt="Total Downloads">
   </a>
   &nbsp;
-  <img src="https://img.shields.io/badge/PHP-8.2%20%7C%208.3%20%7C%208.4%20%7C%208.5-777BB4?style=for-the-badge&logo=php&logoColor=white" alt="PHP Version">
+  <img src="https://img.shields.io/badge/PHP-8.3%20%7C%208.4%20%7C%208.5-777BB4?style=for-the-badge&logo=php&logoColor=white" alt="PHP Version">
   &nbsp;
-  <img src="https://img.shields.io/badge/Laravel-10%20%7C%2011%20%7C%2012%20%7C%2013-FF2D20?style=for-the-badge&logo=laravel&logoColor=white" alt="Laravel Version">
+  <img src="https://img.shields.io/badge/Laravel-12%20%7C%2013-FF2D20?style=for-the-badge&logo=laravel&logoColor=white" alt="Laravel Version">
   &nbsp;
   <a href="https://laravel.com/docs/pulse">
     <img src="https://img.shields.io/badge/Pulse-Cards%20Included-FF2D20?style=for-the-badge&logo=laravel&logoColor=white" alt="Pulse Cards Included">
@@ -42,7 +42,7 @@
 
 > **"We should fix this eventually"** — every engineering team, forever.
 >
-> Laravel Debt Tracker makes the invisible visible. It scans your codebase for technical debt across nine detectors, assigns a score, estimates developer hours to resolve, and produces a Markdown or JSON report you can actually show your product manager — and, as of v2.0.0, a JSON contract and local MCP server your AI coding agent can query directly.
+> Laravel Debt Tracker makes the invisible visible. It scans your codebase for technical debt across seven detectors, assigns a score, estimates developer hours to resolve, and produces a Markdown or JSON report you can actually show your product manager — and, as of v2.0.0, a JSON contract and local MCP server your AI coding agent can query directly.
 
 ---
 
@@ -54,13 +54,16 @@
 - **N+1 query detection** — flags Eloquent lazy-load patterns inside loops and collection iterators
 - **Security smell detection** — flags eval/exec, hardcoded credentials, md5/sha1 on passwords, SQL concatenation, unsafe unserialize, and debug leakage
 - **Dead code detection** — flags unused private methods, properties, and constants within classes
-- **Test coverage heuristics** — no Xdebug required; detects untested classes and methods
+- **Test coverage** — reads a Clover report when you give one, otherwise uses test file heuristics (no Xdebug required)
 - **Dependency audit** — flags outdated or abandoned Composer packages
+- **CI friendly** — grade and score gates, baseline, `--since`, SARIF and GitHub annotations
+- **Inline ignores and custom detectors** — `@debt-ignore` comments and your own `DetectorInterface` classes
+- **Opt-in AI commands** — `debt:explain` and `debt:fix`, using your own provider key
 - **Git blame enrichment** — older debt scores higher; age is the multiplier
 - **Git author leaderboard** — surfaces who owns the most debt across terminal, Markdown, and JSON reports
 - **AI-authorship visibility** — detects `Co-authored-by:` trailers from Claude Code, GitHub Copilot, Cursor, Aider, Codex, and Devin, and splits the leaderboard by human vs. AI-assisted commits
 - **Laravel Pulse cards** — grade summary, score trend, hottest files, and author leaderboard visible in your Pulse dashboard with zero extra packages
-- **Debt grading** — A through F, with estimated dev hours to resolve
+- **Debt grading** — A through F by score per 1,000 lines, with estimated dev hours to resolve
 - **Markdown & JSON export** — shareable reports with a shield badge for your README
 
 ---
@@ -86,27 +89,30 @@ php artisan debt:scan --format=agent --limit=5
 
 ```json
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "grade": "B",
   "total_score": 342,
+  "density": 21.4,
   "estimated_hours": 85.5,
   "file_count": 128,
   "item_count": 47,
+  "ignored_count": 0,
   "items": [
     {
       "type": "complexity",
       "file": "/absolute/path/to/app/Services/PaymentService.php",
       "line_range": { "start": 88, "end": 88 },
-      "class_name": "PaymentService",
+      "class_name": "App\\Services\\PaymentService",
       "method_name": "process",
       "final_score": 18,
       "age_band": "chronic",
       "age_days": 142,
-      "summary": "This complexity issue in PaymentService::process() has been chronic for 142 days and carries a score of 18."
+      "summary": "This complexity issue in PaymentService::process() has been chronic for 142 days and carries a score of 18.",
+      "ai_tool": null
     }
   ],
   "priority": [ /* same shape as "items", top-scored, capped by --limit (default 10) */ ],
-  "meta": { "package": "techrays-labs/laravel-debt-tracker", "version": "2.0.0", "generated_at": "2026-09-18T10:00:00+00:00" }
+  "meta": { "package": "techrays-labs/laravel-debt-tracker", "version": "3.0.0", "generated_at": "2026-12-23T10:00:00+00:00" }
 }
 ```
 
@@ -117,6 +123,9 @@ returns `{"error": {"code", "message"}}` and nothing else on stdout. Gate
 flags (`--fail-on-grade`, `--max-score`) still apply and still control the
 exit code (`0`/`1`); only a bad flag value or an internal error changes the
 payload to the error shape (exit `2`/`3`).
+
+With `--since`, `grade` and `density` are `null`. With `--baseline`, a
+`new_items` list is added. `class_name` is the fully qualified name.
 
 This JSON contract is versioned (`schema_version`) and tested independently
 of `--export=json` — evolving one never silently changes the other.
@@ -199,10 +208,11 @@ Agent → proposes a refactor of PaymentService::process() to the developer, cit
 
 #### Threat model (MCP-5)
 
-The server is **read-only by design**: no tool accepts a shell command, a
-file path outside the scanned project root, or performs a file write.
-Exactly four tools are exposed — nothing else — enforced by an integration
-test against the real protocol, not just documentation. Auto-fixing or
+The server is **read-only by design**: no tool accepts a shell command or
+changes your code. Path arguments are not confined to the project root, so
+connect only agents you trust. Exactly four tools are exposed, enforced by an
+integration test against the real protocol. Scan warnings (skipped files, an
+unreadable coverage report) are not returned by the tools. Auto-fixing or
 code-writing is explicitly out of scope for this interface; if you want an
 agent to apply fixes, that's a separate concern from diagnostics.
 
@@ -212,12 +222,14 @@ agent to apply fixes, that's a separate concern from diagnostics.
 
 | Requirement | Version |
 |---|---|
-| PHP | 8.2, 8.3, 8.4, 8.5 |
-| Laravel | 10, 11, 12, 13 |
+| PHP | 8.3, 8.4, 8.5 |
+| Laravel | 12, 13 |
+
+`git` is needed for age scoring, `--since` and `debt:fix`.
 
 ---
 
-> **Support policy:** The `v2.x` line receives bug fixes, security patches, and updates. All versions below v2.0 have reached end of life. Upgrading from any `1.x` release is additive-only — see [UPGRADE.md](UPGRADE.md) and [CHANGELOG.md](CHANGELOG.md) for what changed.
+> **Support policy:** The `v3.x` line receives bug fixes, security patches, and updates. `v2.x` and earlier have reached end of life. `3.0` has breaking changes — see [UPGRADE.md](UPGRADE.md) before upgrading.
 
 ---
 
@@ -251,7 +263,8 @@ php artisan debt:scan
   Scanning files  ████████████████░░░░  249/312
   app/Services/LegacyPaymentService.php
 
-  Project Grade: C    Total Score: 412    Est. Hours: 103h
+  Project Grade: C    Total Score: 412    Density: 42.6 pts/1k lines
+  Est. Hours: 103h    Ignored: 0
 
   Debt by Category:
   ┌─────────────────────────┬───────┬──────────┐
@@ -304,9 +317,11 @@ php artisan debt:scan --export=markdown,json
 
 ```bash
 php artisan debt:summary
-# [Techrays Debt Tracker] Grade: C | Score: 412 | Est: 103h | Files: 312
-# Exit code: 1 (C), 0 (A/B), 2 (D/F) — gate your pipeline on debt grade
+# [Techrays Debt Tracker] Grade: C | Score: 412 | Density: 42.6 pts/1k lines | Est: 103.0h | Files: 47
+# Exit code: 0 (A/B), 1 (C), 2 (D/F) — gate your pipeline on debt grade
 ```
+
+`Files` counts the files that have debt.
 
 ### Scan a specific path
 
@@ -349,6 +364,40 @@ php artisan debt:scan --only=todos,complexity,coverage,dependencies,n1_queries,s
 
 > **Note:** `--only` works at the detector level. For example, `--only=dead_code` reports unused private methods, properties, and constants together — there is no sub-filter within a detector.
 
+`--only` also takes the name of a [custom detector](#custom-detectors).
+
+### Scan only what changed
+
+```bash
+php artisan debt:scan --since=origin/main
+```
+
+Scans the files changed since the merge base with a git ref, plus uncommitted
+and untracked ones. Limits:
+
+- No grade or density is given (terminal: not shown; agent format: `null`;
+  JSON: grade `N/A`, density `null`), and `ci.fail_on_grade` is ignored.
+- Items come from whole changed files, not only changed lines. `--max-score`
+  applies to that partial total; use `--baseline` to fail only on new debt.
+- Only files inside your scan paths count. Dependencies are checked only when
+  `composer.json` or `composer.lock` changed.
+- Nothing is pushed to Pulse.
+- `--export` writes the partial result to the usual paths, **overwriting a full
+  report**.
+- `--fail-on-grade`, `--generate-baseline`, an unknown ref or missing history
+  exit `2`. In CI, check out with `fetch-depth: 0`.
+
+### SARIF and GitHub annotations
+
+```bash
+php artisan debt:scan --export=sarif    # SARIF 2.1.0, written to debt.sarif
+php artisan debt:scan --format=github   # ::warning annotations, ::error for gate failures
+```
+
+With `--baseline`, both contain only the new items. File paths are relative to
+the Laravel project root; if your app lives in a subfolder of the repository,
+GitHub will not match them to files without adjusting the paths.
+
 ### Inspect a single file or class
 
 ```bash
@@ -371,7 +420,8 @@ and `debt:summary` accept two opt-in flags:
 If both are set, the gate fails when **either** threshold is breached.
 
 **Exit codes:** `0` = passed (or gate not configured), `1` = a threshold was
-breached, `2` = invalid flag value (bad grade letter or non-numeric score).
+breached, `2` = the command could not do what was asked (invalid flag or
+`--format` value, unusable baseline, `--since` ref or custom detector).
 
 ### Set the policy once in config
 
@@ -415,6 +465,139 @@ baseline written by 2.x (regenerate it with `--generate-baseline`). With
 
 ---
 
+## Ignoring an item
+
+```php
+// @debt-ignore security the value is a fixed test fixture
+$password = 'secret';
+```
+
+`// @debt-ignore <type>[,<type>] <reason>` on the flagged line or on the line
+above it. Above a class or method (no blank line between) it covers the whole
+block. Types: `todo`, `complexity`, `coverage`, `n1_queries`, `security`,
+`dead_code`, or a custom detector's name. Reports show the ignored count.
+
+- The reason is required. Without one the comment does nothing and is reported
+  as a todo item.
+- For a TODO, put the directive on the line **above** it. Written after the text
+  in the same comment (`// TODO fix // @debt-ignore todo later`) it is ignored
+  silently.
+- On a method with attributes, a directive trailing the signature line does not
+  suppress the method's items; put it above the method.
+- Dependency items come from `composer.json`, which has no comments, so they
+  cannot be ignored.
+
+---
+
+## Custom detectors
+
+List classes implementing
+`TechRaysLabs\DebtTracker\Detectors\Contracts\DetectorInterface`:
+
+```php
+'custom_detectors' => [App\Debt\MyDetector::class],
+```
+
+They are resolved from the container and work with `--only`, reports, the
+baseline and MCP. Names and item types use letters, digits, `_` and `-`; make
+the two equal. To turn one off, use its `isEnabled()` or remove it from the
+list (the `detectors` toggles apply to built-in detectors only). A class that
+cannot be used fails the scan (exit `2`); a detector that throws is named once
+on stderr and the scan continues.
+
+---
+
+## Coverage from a Clover report
+
+```php
+'coverage' => ['clover_path' => 'coverage/clover.xml'],
+```
+
+```bash
+./vendor/bin/pest --coverage-clover=coverage/clover.xml
+php artisan debt:scan
+```
+
+Public methods the report shows as not executed are flagged. Files absent from
+the report use the test file heuristic. A relative path is resolved from the
+project root. A report that cannot be read is reported on stderr.
+
+---
+
+## AI commands
+
+Two commands use an AI provider with your own key. Both are opt-in: nothing is
+sent unless a driver, key and model are set, and each asks before sending.
+
+> **These commands send your source code to a third-party provider** (Anthropic,
+> OpenAI, or whatever `base_url` points to). Check that you are allowed to.
+
+```ini
+DEBT_TRACKER_AI_DRIVER=anthropic   # or openai (also OpenAI-compatible APIs)
+DEBT_TRACKER_AI_KEY=
+DEBT_TRACKER_AI_MODEL=
+DEBT_TRACKER_AI_BASE_URL=          # optional; https, or http on localhost
+```
+
+### `debt:explain`
+
+```bash
+php artisan debt:explain app/Services/PaymentService.php 88
+```
+
+Explains why the debt at that line matters, its risk and urgency. `--force`
+skips the question; without a terminal it is required. Exit `2` on any refusal
+or failed request.
+
+### `debt:fix`
+
+```bash
+php artisan debt:fix            # dry run: prints a diff, writes nothing to your project
+php artisan debt:fix --apply    # writes the fixes to a new branch, uncommitted
+```
+
+Takes the `ai.max_items` (default 10) highest scoring `todo`, `complexity`,
+`security`, `dead_code` and `n1_queries` items, sends one request per file and
+prints a diff. `--dry-run` is accepted and is the default; `--force` works as
+above.
+
+With `--apply`, **the diff shown is what gets written**: the fixes go to a new
+`debt-fix/YYYY-MM-DD` branch (`-2`, `-3` if taken) and are left uncommitted.
+Nothing is committed, pushed or stashed. It needs a clean git tree with no
+merge, cherry-pick, revert or rebase in progress, and does not run in
+production. A file that is not committed as it is on disk, or that changes while
+the fix is being made, is left alone.
+
+A reply is rejected if it adds hidden or bidi characters, has a syntax error,
+drops a class, function or method (private methods may go for `dead_code`), or
+says in a comment that code was left out. These checks are not a review: a bare
+`// ...` elision, or changed behaviour, can still get through. **Read the diff
+and run your tests.**
+
+Exit `2` when the command is refused or every request fails, and with `--apply`
+when there were fixes but none was written. Very large files can exceed
+`ai.max_tokens` (the reply is then refused) or PHP's memory limit.
+
+### What is and is not sent
+
+- Sent: the file's path, its full source, and the descriptions of its debt items.
+- Only `.php` files inside the project.
+- Never files in `vendor`, `node_modules`, `storage`, `bootstrap/cache` or your
+  `exclude_paths`. **The default `exclude_paths` includes
+  `app/Http/Middleware`**, so middleware cannot be explained or fixed unless you
+  remove it.
+- `.env` files and files that look like they hold credentials are not sent.
+
+**The secret check is pattern matching and will not catch every secret.** Known
+misses include: generic names such as `$key`, `$pin` or `$salt`;
+`env('STRIPE_KEY', 'literal')`; a literal that is only `return`ed; positional
+arguments such as `new PDO($dsn, 'user', 'literal')` or
+`withBasicAuth('user', 'literal')`; and literals wrapped as in
+`Hash::make(trim('literal'))` or `Str::of('literal')`. Keep secrets out of
+source files.
+
+---
+
 ## Configuration
 
 ```php
@@ -422,7 +605,7 @@ baseline written by 2.x (regenerate it with `--generate-baseline`). With
 
 return [
     'scan_paths' => ['app'],
-    'exclude_paths' => ['app/Http/Middleware'],
+    'exclude_paths' => ['app/Http/Middleware', 'vendor'],
 
     'thresholds' => [
         'method_length'        => 30,   // lines
@@ -431,6 +614,9 @@ return [
         'nesting_depth'        => 4,
         'complexity_per_method'=> 10,
     ],
+
+    // Highest score per 1,000 lines for each grade; above D is F.
+    'grades' => ['A' => 10, 'B' => 30, 'C' => 60, 'D' => 100],
 
     'cost' => [
         'hours_per_point' => 0.25,
@@ -442,11 +628,27 @@ return [
         'complexity'   => true,
         'coverage'     => true,
         'dependencies' => true,
-        'git_age'      => true,
         'n1_queries'   => true,
         'security'     => true,
         'dead_code'    => true,
     ],
+
+    'custom_detectors' => [],
+    'git'      => ['enabled' => true, 'blame_timeout' => 30], // seconds
+    'coverage' => ['clover_path' => null],
+    'pulse'    => ['enabled' => true],
+    'ci'       => ['fail_on_grade' => null, 'max_score' => null],
+
+    'ai' => [
+        'driver'     => env('DEBT_TRACKER_AI_DRIVER'),
+        'api_key'    => env('DEBT_TRACKER_AI_KEY'),
+        'model'      => env('DEBT_TRACKER_AI_MODEL'),
+        'base_url'   => env('DEBT_TRACKER_AI_BASE_URL'),
+        'max_items'  => 10,    // items per debt:fix run
+        'max_tokens' => 16000, // reply limit per request
+    ],
+
+    // Also: 'ai_co_authors', see AI-Authorship Visibility below.
 
     'n1_ignore_properties'     => ['id', 'uuid', 'created_at', 'updated_at', 'deleted_at'],
     'security_exclude_paths'   => ['tests', 'database/seeders'],
@@ -455,6 +657,7 @@ return [
     'export' => [
         'path'      => base_path('DEBT_REPORT.md'),
         'json_path' => base_path('DEBT_REPORT.json'),
+        'sarif_path' => base_path('debt.sarif'),
     ],
 ];
 ```
@@ -542,8 +745,11 @@ Item Score = Base Weight × Age Multiplier
 | Long method | 5 |
 | God class | 15 |
 | Deep nesting | 4 |
+| High cyclomatic complexity | 2 per point over the threshold |
 | Untested class | 8 |
-| Outdated major dep | 10 |
+| Untested public method | 4 |
+| Outdated major dep | 10 per major version behind |
+| Outdated minor dep | 3 |
 | Abandoned package | 20 |
 | N+1 property fetch | 6 |
 | N+1 chained query | 10 |
@@ -564,13 +770,19 @@ Item Score = Base Weight × Age Multiplier
 | 90–180 days | 2.0× |
 | 180+ days | 3.0× |
 
-| Total Score | Grade |
+The grade comes from **debt density**: non-dependency points per 1,000 scanned
+lines, so a large codebase is not graded worse just for being large.
+
+| Density (points per 1,000 lines) | Grade |
 |---|---|
-| 0–100 | A — Healthy |
-| 101–300 | B — Manageable |
-| 301–600 | C — Concerning |
-| 601–1000 | D — Critical |
-| 1000+ | F — Emergency |
+| up to 10 | A — Healthy |
+| up to 30 | B — Manageable |
+| up to 60 | C — Concerning |
+| up to 100 | D — Critical |
+| above 100 | F — Emergency |
+
+Change the bounds with the `grades` config key. `--max-score` still works on the
+total score.
 
 ---
 
@@ -650,9 +862,11 @@ The exported `DEBT_REPORT.md` includes a shields.io badge you can embed in your 
   "generated_at": "2026-06-09T19:49:00+00:00",
   "grade": "B",
   "total_score": 141,
+  "density": 18.2,
   "estimated_hours": 35.3,
   "file_count": 18,
   "item_count": 21,
+  "ignored_count": 0,
   "by_category": [...],
   "authors": [{"author": "Jane Doe", "debt_score": 87}, ...],
   "ai_tools": [{"tool": "Claude", "debt_score": 34}, ...],
@@ -678,7 +892,7 @@ Contributions are welcome!
 git clone https://github.com/techrays-labs/laravel-debt-tracker
 cd laravel-debt-tracker
 composer install
-php vendor/bin/testbench package:test
+./vendor/bin/pest
 ```
 
 ---

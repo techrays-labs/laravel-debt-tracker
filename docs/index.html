@@ -272,7 +272,7 @@
 <main class="wrap">
 
   <section class="hero">
-    <span class="pill mono"><span class="dot"></span><span>v2.2.0</span><span class="sep">&middot;</span><span>AI Agent Ready via MCP</span></span>
+    <span class="pill mono"><span class="dot"></span><span>v3.0.0</span><span class="sep">&middot;</span><span>AI Agent Ready via MCP</span></span>
     <h1>Find your technical debt.<br>Let your AI agent find it too.</h1>
     <p class="lede">Scan, score, and report technical debt in your Laravel app — with AST-aware complexity analysis and real git-blame scoring, exposed to Claude Code, Cursor, and any MCP client.</p>
     <div class="hero-actions">
@@ -282,12 +282,12 @@
       </div>
       <a class="btn btn-primary" href="https://github.com/techrays-labs/laravel-debt-tracker">View on GitHub</a>
     </div>
-    <div class="trust mono">MIT licensed &nbsp;&middot;&nbsp; PHP 8.2 – 8.5 &nbsp;&middot;&nbsp; Laravel 10 – 13</div>
+    <div class="trust mono">MIT licensed &nbsp;&middot;&nbsp; PHP 8.3 – 8.5 &nbsp;&middot;&nbsp; Laravel 12 &amp; 13</div>
   </section>
 
   <section class="band" id="features">
     <span class="eyebrow">What it does</span>
-    <h2>Nine detectors. One score. Zero guessing.</h2>
+    <h2>Seven detectors. One score. Zero guessing.</h2>
     <div class="grid">
 
       <div class="card featured">
@@ -374,7 +374,7 @@
         <pre class="mono">$ php artisan debt:mcp-serve
 
 <span class="p">{</span>
-  <span class="k">"schema_version"</span>: <span class="s">"1.0"</span>,
+  <span class="k">"schema_version"</span>: <span class="s">"1.1"</span>,
   <span class="k">"grade"</span>: <span class="s">"B"</span>,
   <span class="k">"total_score"</span>: <span class="n">342</span>,
   <span class="k">"priority"</span>: <span class="p">[</span>
@@ -426,13 +426,13 @@
     <div class="scoring-cols">
       <div>
         <h3>Grade thresholds</h3>
-        <p class="note">Total score across every detector, mapped to a letter.</p>
+        <p class="note">Debt points per 1,000 lines of code (dependencies excluded), mapped to a letter.</p>
         <div class="scale-row">
-          <div class="chip"><span class="letter">A</span><span class="range mono">0–100</span></div>
-          <div class="chip sev-1"><span class="letter">B</span><span class="range mono">101–300</span></div>
-          <div class="chip sev-2"><span class="letter">C</span><span class="range mono">301–600</span></div>
-          <div class="chip sev-3"><span class="letter">D</span><span class="range mono">601–1000</span></div>
-          <div class="chip sev-4"><span class="letter">F</span><span class="range mono">1001+</span></div>
+          <div class="chip"><span class="letter">A</span><span class="range mono">0–10</span></div>
+          <div class="chip sev-1"><span class="letter">B</span><span class="range mono">&gt;10–30</span></div>
+          <div class="chip sev-2"><span class="letter">C</span><span class="range mono">&gt;30–60</span></div>
+          <div class="chip sev-3"><span class="letter">D</span><span class="range mono">&gt;60–100</span></div>
+          <div class="chip sev-4"><span class="letter">F</span><span class="range mono">&gt;100</span></div>
         </div>
       </div>
       <div>

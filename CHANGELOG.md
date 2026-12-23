@@ -1,8 +1,22 @@
 # Changelog
 
-> **Support policy:** The `v2.x` line is actively maintained. All prior versions (1.0, 1.1, 1.2, 1.3) are end of life — no further bug fixes or security patches will be issued for them.
+> **Support policy:** The `v3.x` line is actively maintained. `v2.x` and earlier are end of life — no further bug fixes or security patches will be issued for them.
 
 ## [3.0.0] - Unreleased
+
+**This release has breaking changes, and the 2.x line is now end of life.** See [UPGRADE.md](UPGRADE.md).
+
+### Changed
+- **Breaking:** PHP 8.3+ and Laravel 12 or 13 are now required. PHP 8.2 and Laravel 10/11 are no longer supported.
+- **Breaking:** the grade is now based on debt density (non-dependency points per 1,000 scanned lines), not the total score: A up to 10, B up to 30, C up to 60, D up to 100, then F (change with the `grades` config key). Density is shown in the terminal, Markdown, `debt:summary` and Pulse outputs and added as `density` to the JSON and agent formats (agent `schema_version` `1.1`). `--max-score` is unchanged.
+- **Breaking:** the baseline file format is now version 2. A 2.x (version 1) baseline exits 2; regenerate it with `debt:scan --generate-baseline`.
+- **Breaking:** an item's `className` (`class_name` in the agent format) is now the fully qualified name, and line-level items (TODO, security, N+1, dead code) now carry their class and method. Classes with the same short name are no longer merged. Baselines must be regenerated.
+- Faster scans: `git blame` runs once per file instead of once per item, tracked files are listed with one `git ls-files` per scan instead of one per file, and dependency checks only pause between real Packagist requests, not for cached packages.
+- PHP files are now parsed with the host PHP version's grammar instead of 8.2.
+
+### Removed
+- **Breaking:** `--format=compact` is removed, and `debt:scan` / `debt:summary` now exit 2 on any unknown `--format` value.
+- **Breaking:** the unused `detectors.git_age` config key is removed (a leftover key in a published config is ignored).
 
 ### Added
 - `debt:scan --format=github` prints GitHub Actions annotations (plus `::error` lines for gate failures), and `--export=sarif` writes SARIF 2.1.0 to `export.sarif_path` (default `debt.sarif`). With `--baseline`, both contain only the new items.
@@ -15,16 +29,6 @@
 - Inline ignores: `// @debt-ignore <type>[,<type>] <reason>` on the flagged line or the line above; above a class or method it covers the whole block. Without a reason it does nothing and is reported as a todo item. Reports show the ignored count (`ignored_count` in JSON and agent formats). Dependency items come from `composer.json`, which has no comments, so they cannot be ignored.
 - Custom detectors: list classes implementing `DetectorInterface` under `custom_detectors`. They are resolved from the container and work with `--only`, reports, baseline and MCP; a class that cannot be used fails the scan with its name (`debt:scan` and `debt:summary` exit 2). A detector that throws is named once on stderr and the scan continues. `@debt-ignore` accepts a custom detector's name or item type (make them equal, or a lone item type is reported as unknown in files where the detector found nothing).
 
-### Changed
-- Faster scans: `git blame` runs once per file instead of once per item, tracked files are listed with one `git ls-files` per scan instead of one per file, and dependency checks only pause between real Packagist requests, not for cached packages.
-- **Breaking:** PHP 8.3+ and Laravel 12 or 13 are now required. PHP 8.2 and Laravel 10/11 are no longer supported.
-- **Breaking:** `--format=compact` is removed, and `debt:scan` / `debt:summary` now exit 2 on any unknown `--format` value.
-- **Breaking:** the unused `detectors.git_age` config key is removed (a leftover key in a published config is ignored).
-- PHP files are now parsed with the host PHP version's grammar instead of 8.2.
-- **Breaking:** an item's `className` (`class_name` in the agent format) is now the fully qualified name, and line-level items (TODO, security, N+1, dead code) now carry their class and method. Classes with the same short name are no longer merged. Baselines must be regenerated.
-- **Breaking:** the baseline file format is now version 2. A 2.x (version 1) baseline exits 2; regenerate it with `debt:scan --generate-baseline`.
-- **Breaking:** the grade is now based on debt density (non-dependency points per 1,000 scanned lines), not the total score: A up to 10, B up to 30, C up to 60, D up to 100, then F (change with the `grades` config key). Density is shown in the terminal, Markdown, `debt:summary` and Pulse outputs and added as `density` to the JSON and agent formats (agent `schema_version` `1.1`). `--max-score` is unchanged.
-
 ### Fixed
 - An unreadable or unparsable PHP file no longer aborts the scan: it is skipped and named on stderr by `debt:scan` and `debt:summary`.
 - A line in a class or method docblock (for example a TODO) is now attributed to that class or method.
@@ -34,6 +38,11 @@
 - Setting `exclude_paths` no longer drops the coverage detector's built-in exclusions (`app/Http/Middleware`, `app/Providers`, `app/Console/Kernel.php`), so coverage debt for those files disappears.
 - The coverage detector indexes `tests/` once per scan instead of once per class without a matching test file.
 - Dead code: private methods used as `[$this, 'x']` / `[self::class, 'x']` callables, and private members used only by a trait, are no longer flagged.
+
+### Upgrade notes
+- Upgrade PHP and Laravel first if you are on PHP 8.2 or Laravel 10/11.
+- Regenerate your baseline with `debt:scan --generate-baseline`.
+- Your grade may change; tune `grades` if needed, and replace any `--format=compact`.
 
 ## [2.2.1] - 2026-12-18
 
