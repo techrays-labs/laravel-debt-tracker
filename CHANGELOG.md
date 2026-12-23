@@ -12,6 +12,7 @@
 - Custom detectors: list classes implementing `DetectorInterface` under `custom_detectors`. They are resolved from the container and work with `--only`, reports, baseline and MCP; a class that cannot be used fails the scan with its name (`debt:scan` and `debt:summary` exit 2). A detector that throws is named once on stderr and the scan continues. `@debt-ignore` accepts a custom detector's name or item type (make them equal, or a lone item type is reported as unknown in files where the detector found nothing).
 
 ### Changed
+- Faster scans: `git blame` runs once per file instead of once per item, and dependency checks only pause between real Packagist requests, not for cached packages.
 - **Breaking:** PHP 8.3+ and Laravel 12 or 13 are now required. PHP 8.2 and Laravel 10/11 are no longer supported.
 - **Breaking:** `--format=compact` is removed, and `debt:scan` / `debt:summary` now exit 2 on any unknown `--format` value.
 - **Breaking:** the unused `detectors.git_age` config key is removed (a leftover key in a published config is ignored).

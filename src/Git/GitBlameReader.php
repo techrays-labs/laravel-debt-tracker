@@ -26,6 +26,16 @@ class GitBlameReader
         'Devin' => ['devin'],
     ];
 
+    private ?bool $gitAvailable = null;
+
+    private ?string $blamedPath = null;
+
+    /** @var array<int, array{sha: string, author: ?string, time: ?int}> */
+    private array $blamedLines = [];
+
+    /** @var array<string, ?string> commit sha => AI tool */
+    private array $aiTools = [];
+
     /**
      * @param  array<string, string[]>  $aiCoAuthors  Label => matching-keywords map, see DEFAULT_AI_CO_AUTHORS
      */
@@ -40,9 +50,7 @@ class GitBlameReader
      */
     public function isGitAvailable(): bool
     {
-        [$exitCode] = $this->runCommand(['git', 'rev-parse', '--is-inside-work-tree']);
-
-        return $exitCode === 0;
+        return $this->gitAvailable ??= $this->runCommand(['git', 'rev-parse', '--is-inside-work-tree'])[0] === 0;
     }
 
     /**
@@ -61,24 +69,35 @@ class GitBlameReader
      */
     public function getLineAge(string $absolutePath, int $lineNumber): ?int
     {
+        $time = $this->getLineTimestamp($absolutePath, $lineNumber);
+
+        return $time === null ? $this->fallbackAge($absolutePath) : (int) floor((time() - $time) / 86400);
+    }
+
+    /**
+     * Returns the author time of the commit behind the line, or null if the
+     * file or line has no blame data.
+     */
+    public function getLineTimestamp(string $absolutePath, int $line): ?int
+    {
+        return $this->blame($absolutePath)[$line]['time'] ?? null;
+    }
+
+    /**
+     * Returns the sha of the last commit touching the file, or null when it is
+     * untracked or git is unavailable.
+     */
+    public function getFileCommit(string $absolutePath): ?string
+    {
         if (! $this->isGitAvailable() || ! $this->isFileTracked($absolutePath)) {
-            return $this->fallbackAge($absolutePath);
+            return null;
         }
 
-        $relative = $this->toRelative($absolutePath);
         [$exitCode, $stdout] = $this->runCommand([
-            'git', 'blame', '-L', "{$lineNumber},{$lineNumber}", '--porcelain', $relative,
+            'git', 'log', '-1', '--format=%H', '--', $this->toRelative($absolutePath),
         ]);
 
-        if ($exitCode !== 0 || empty($stdout)) {
-            return $this->fallbackAge($absolutePath);
-        }
-
-        if (preg_match('/^author-time (\d+)$/m', $stdout, $matches)) {
-            return (int) floor((time() - (int) $matches[1]) / 86400);
-        }
-
-        return null;
+        return $exitCode === 0 && trim($stdout) !== '' ? trim($stdout) : null;
     }
 
     /**
@@ -107,26 +126,9 @@ class GitBlameReader
      */
     public function getLineAuthor(string $absolutePath, int $lineNumber): ?string
     {
-        if (! $this->isGitAvailable() || ! $this->isFileTracked($absolutePath)) {
-            return null;
-        }
+        $author = $this->blame($absolutePath)[$lineNumber]['author'] ?? null;
 
-        $relative = $this->toRelative($absolutePath);
-        [$exitCode, $stdout] = $this->runCommand([
-            'git', 'blame', '-L', "{$lineNumber},{$lineNumber}", '--porcelain', $relative,
-        ]);
-
-        if ($exitCode !== 0 || empty($stdout)) {
-            return null;
-        }
-
-        if (preg_match('/^author (.+)$/m', $stdout, $matches)) {
-            $author = trim($matches[1]);
-
-            return $author === 'Not Committed Yet' ? null : $author;
-        }
-
-        return null;
+        return $author === 'Not Committed Yet' ? null : $author;
     }
 
     /**
@@ -137,40 +139,17 @@ class GitBlameReader
      */
     public function getLineAiTool(string $absolutePath, int $lineNumber): ?string
     {
-        if (! $this->isGitAvailable() || ! $this->isFileTracked($absolutePath)) {
-            return null;
+        $sha = $this->blame($absolutePath)[$lineNumber]['sha'] ?? null;
+
+        if ($sha === null || trim($sha, '0') === '') {
+            return null; // no blame data, or uncommitted line
         }
 
-        $relative = $this->toRelative($absolutePath);
-        [$exitCode, $stdout] = $this->runCommand([
-            'git', 'blame', '-L', "{$lineNumber},{$lineNumber}", '--porcelain', $relative,
-        ]);
-
-        if ($exitCode !== 0 || empty($stdout) || ! preg_match('/^([0-9a-f]{40})/', $stdout, $shaMatch)) {
-            return null;
+        if (! array_key_exists($sha, $this->aiTools)) {
+            $this->aiTools[$sha] = $this->commitAiTool($sha);
         }
 
-        $sha = $shaMatch[1];
-
-        if ($sha === str_repeat('0', 40)) {
-            return null; // uncommitted line
-        }
-
-        [$logExitCode, $trailerOutput] = $this->runCommand([
-            'git', 'log', '-1', '--format=%(trailers:key=Co-authored-by,valueonly,unfold)', $sha,
-        ]);
-
-        if ($logExitCode !== 0 || trim($trailerOutput) === '') {
-            return null;
-        }
-
-        foreach (array_filter(array_map('trim', explode("\n", $trailerOutput))) as $trailer) {
-            if ($tool = $this->matchAiTool($trailer)) {
-                return $tool;
-            }
-        }
-
-        return null;
+        return $this->aiTools[$sha];
     }
 
     /**
@@ -252,6 +231,79 @@ class GitBlameReader
     private function escapedRoot(): string
     {
         return escapeshellarg($this->projectRoot);
+    }
+
+    /**
+     * Blames the whole file once. Only the last file's result is kept: a scan
+     * asks about one file at a time.
+     *
+     * @return array<int, array{sha: string, author: ?string, time: ?int}> keyed by line number
+     */
+    private function blame(string $absolutePath): array
+    {
+        if ($this->blamedPath === $absolutePath) {
+            return $this->blamedLines;
+        }
+
+        $this->blamedPath = $absolutePath;
+        $this->blamedLines = [];
+
+        if (! $this->isGitAvailable() || ! $this->isFileTracked($absolutePath)) {
+            return [];
+        }
+
+        [$exitCode, $stdout] = $this->runCommand([
+            'git', 'blame', '--porcelain', '--', $this->toRelative($absolutePath),
+        ]);
+
+        if ($exitCode !== 0) {
+            return [];
+        }
+
+        // Porcelain prints a commit's headers only on its first appearance.
+        $commits = [];
+        $shas = [];
+        $sha = '';
+
+        foreach (explode("\n", $stdout) as $row) {
+            if (preg_match('/^([0-9a-f]{40,64}) \d+ (\d+)/', $row, $m)) {
+                $sha = $m[1];
+                $shas[(int) $m[2]] = $sha;
+            } elseif (str_starts_with($row, 'author ')) {
+                $commits[$sha]['author'] = trim(substr($row, 7));
+            } elseif (str_starts_with($row, 'author-time ')) {
+                $commits[$sha]['time'] = (int) substr($row, 12);
+            }
+        }
+
+        foreach ($shas as $line => $sha) {
+            $this->blamedLines[$line] = [
+                'sha' => $sha,
+                'author' => $commits[$sha]['author'] ?? null,
+                'time' => $commits[$sha]['time'] ?? null,
+            ];
+        }
+
+        return $this->blamedLines;
+    }
+
+    private function commitAiTool(string $sha): ?string
+    {
+        [$exitCode, $trailers] = $this->runCommand([
+            'git', 'log', '-1', '--format=%(trailers:key=Co-authored-by,valueonly,unfold)', $sha,
+        ]);
+
+        if ($exitCode !== 0) {
+            return null;
+        }
+
+        foreach (array_filter(array_map('trim', explode("\n", $trailers))) as $trailer) {
+            if ($tool = $this->matchAiTool($trailer)) {
+                return $tool;
+            }
+        }
+
+        return null;
     }
 
     /**

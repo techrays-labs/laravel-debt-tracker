@@ -77,7 +77,7 @@ class DependencyDetector implements DetectorInterface
         $items = [];
         $cache = $this->loadCache();
         $now = time();
-        $first = true;
+        $fetched = false;
 
         foreach ($require as $package => $constraint) {
             if ($package === 'php' || str_starts_with($package, 'ext-')) {
@@ -90,16 +90,15 @@ class DependencyDetector implements DetectorInterface
                 continue;
             }
 
-            if (! $first) {
-                usleep(self::REQUEST_INTERVAL);
-            }
-
-            $first = false;
-
             $cacheKey = $package;
             $cacheData = $cache[$cacheKey] ?? null;
 
             if ($cacheData === null || ($now - ($cacheData['fetched_at'] ?? 0)) > self::CACHE_TTL) {
+                if ($fetched) {
+                    usleep(self::REQUEST_INTERVAL);
+                }
+
+                $fetched = true;
                 $packagistData = $this->fetchPackagistData($package);
 
                 if ($packagistData !== null) {
