@@ -8,6 +8,7 @@ use Illuminate\Support\ServiceProvider;
 use Laravel\Pulse\Pulse;
 use Livewire\Component;
 use Livewire\LivewireManager;
+use TechRaysLabs\DebtTracker\Ai\AiConfig;
 use TechRaysLabs\DebtTracker\Commands\McpServeCommand;
 use TechRaysLabs\DebtTracker\Commands\ScanCommand;
 use TechRaysLabs\DebtTracker\Commands\ShowClassCommand;
@@ -35,6 +36,9 @@ class DebtTrackerServiceProvider extends ServiceProvider
 
             return new DebtTracker($config, $app);
         });
+
+        // Not a singleton: it throws until the AI settings are complete.
+        $this->app->bind(AiConfig::class, fn ($app) => AiConfig::fromArray($app['config']['debt-tracker.ai'] ?? []));
 
         $this->app->singleton(MarkdownReporter::class, fn () => new MarkdownReporter);
         $this->app->singleton(JsonReporter::class, fn () => new JsonReporter);
