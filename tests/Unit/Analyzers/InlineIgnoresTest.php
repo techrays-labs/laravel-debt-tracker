@@ -205,3 +205,9 @@ it('rejects a single word that is not a known type, but accepts comma lists for 
         ->and(filterIgnores("<?php\n// @debt-ignore my_rule,other legacy\n\$a;", [['my_rule', 3]]))
         ->toBe(['items' => [], 'ignored' => 1, 'invalid' => []]);
 });
+
+it('does not count the 0x85 byte inside a multibyte character as a line break', function () {
+    $source = "<?php\n// ✅\nclass A {\n// @debt-ignore todo x\n\npublic function a()\n{\n// TODO y\n}\n}";
+
+    expect(filterIgnores($source, [['todo', 8]])['ignored'])->toBe(0);
+});
