@@ -15,7 +15,9 @@ composer install
 Run the full test suite:
 
 ```bash
-php vendor/bin/testbench package:test
+./vendor/bin/pest
+./vendor/bin/pint --test
+./vendor/bin/phpstan analyse --memory-limit=512M
 ```
 
 All tests must pass before submitting a pull request.
@@ -26,7 +28,7 @@ All tests must pass before submitting a pull request.
 
 ### PHP version
 
-The package targets PHP 8.2+. Do not use features unavailable in PHP 8.2.
+The package targets PHP 8.3+ and Laravel 12 and 13. Do not use features unavailable in PHP 8.3.
 
 ### Coding style
 
@@ -47,6 +49,8 @@ Every new feature or bug fix must include tests. We use PestPHP with Orchestra T
 
 ### Adding a new detector
 
+For a project-specific check you do not need to change the package: see [Custom detectors](README.md#custom-detectors). To add a built-in one:
+
 1. Implement `TechRaysLabs\DebtTracker\Detectors\Contracts\DetectorInterface`
 2. Add a toggle key to `config/debt-tracker.php` under `detectors`
 3. Wire it into `buildDetectors()` in `src/DebtTracker.php`
@@ -60,7 +64,7 @@ Every new feature or bug fix must include tests. We use PestPHP with Orchestra T
 1. Fork the repository and create a branch from `master`
 2. Name your branch descriptively: `feat/my-feature` or `fix/issue-description`
 3. Make your changes with clear, atomic commits
-4. Ensure `php vendor/bin/testbench package:test` passes with 0 failures
+4. Ensure Pest, Pint and PHPStan (see above) all pass
 5. Open a pull request against `master` and fill in the PR template
 
 Please keep pull requests focused — one feature or fix per PR.

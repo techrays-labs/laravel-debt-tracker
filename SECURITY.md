@@ -4,10 +4,10 @@
 
 | Version | Supported |
 |---------|-----------|
-| 2.x     | ✅ Active — current release line |
-| < 2.0   | ❌ No longer supported |
+| 3.x     | ✅ Active — current release line |
+| < 3.0   | ❌ No longer supported |
 
-> **Note:** As of v2.0.0, all versions prior to 2.0 have reached end of life. No bug fixes, security patches, or updates will be issued for 1.0.x, 1.1.x, 1.2.x, or 1.3.x. The entire `2.x` line (v2.0.0, v2.1.0, ...) is supported together — see [UPGRADE.md](UPGRADE.md) for what changed in each release.
+> **Note:** As of v3.0.0, the `2.x` line and all earlier versions have reached end of life. No bug fixes, security patches, or updates will be issued for them — see [UPGRADE.md](UPGRADE.md) to upgrade.
 
 ## Reporting a Vulnerability
 
@@ -27,6 +27,10 @@ Please include:
 We will acknowledge receipt within **48 hours** and aim to release a patch within **7 days** of confirmation.
 
 We follow responsible disclosure — we ask that you do not publicly disclose the vulnerability until a fix has been released. We will credit you in the release notes if you wish.
+
+## AI commands
+
+`debt:explain` and `debt:fix` send PHP source code to the AI provider you configure, after asking. Their secret check is pattern matching and does not catch every secret; see [What is and is not sent](README.md#what-is-and-is-not-sent). A file that is sent although the rules there say it should not be is in scope.
 
 ## Scope
 
