@@ -4,14 +4,22 @@ declare(strict_types=1);
 
 namespace TechRaysLabs\DebtTracker\Ai;
 
+use Illuminate\Contracts\Config\Repository;
 use InvalidArgumentException;
+use TechRaysLabs\DebtTracker\Support\PathMatcher;
 
 /**
  * The only way a project file is read for sending to an AI provider.
  */
 class FileSender
 {
-    public function __construct(private readonly SecretScanner $scanner) {}
+    /** Never sent, whatever the config says. */
+    private const EXCLUDED = ['vendor', 'node_modules', 'storage', 'bootstrap/cache'];
+
+    public function __construct(
+        private readonly SecretScanner $scanner,
+        private readonly Repository $config,
+    ) {}
 
     /**
      * Returns the source of a PHP file inside the project that passes the secret check.
@@ -33,6 +41,10 @@ class FileSender
             throw new InvalidArgumentException("Not sent, {$relative} is outside the project.");
         }
 
+        if ($this->isExcluded(substr($path, strlen(rtrim($root, DIRECTORY_SEPARATOR)) + 1), $root)) {
+            throw new InvalidArgumentException("Not sent, {$relative} is in an excluded directory.");
+        }
+
         // The secret check reads PHP; it cannot vouch for key files, JSON and the like.
         if (strtolower(pathinfo($path, PATHINFO_EXTENSION)) !== 'php') {
             throw new InvalidArgumentException("Not sent, {$relative} is not a PHP file.");
@@ -50,5 +62,26 @@ class FileSender
         }
 
         return $source;
+    }
+
+    /** Matched against the path inside the project; case is ignored for case-insensitive filesystems. */
+    private function isExcluded(string $relative, string $root): bool
+    {
+        $path = '/'.strtolower(str_replace('\\', '/', $relative)).'/';
+        $root = strtolower(str_replace('\\', '/', $root));
+
+        foreach ([...self::EXCLUDED, ...$this->config->get('debt-tracker.exclude_paths', [])] as $pattern) {
+            $pattern = strtolower(str_replace('\\', '/', $pattern));
+            $pattern = trim(str_starts_with($pattern, $root.'/') ? substr($pattern, strlen($root)) : $pattern, '/');
+
+            // Plain names match whole segments; sub-paths and globs match as they do in a scan.
+            if (strpbrk($pattern, '/*') === false
+                ? str_contains($path, "/{$pattern}/")
+                : PathMatcher::matches($path, $pattern)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
