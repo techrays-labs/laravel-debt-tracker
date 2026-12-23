@@ -6,6 +6,7 @@ namespace TechRaysLabs\DebtTracker\Commands\Concerns;
 
 use InvalidArgumentException;
 use Symfony\Component\Console\Formatter\OutputFormatter;
+use TechRaysLabs\DebtTracker\Support\ControlCharacters;
 
 /**
  * What the AI commands share: asking before anything is sent, and printing untrusted text safely.
@@ -38,10 +39,10 @@ trait TalksToAi
         return false;
     }
 
-    /** Removes terminal control sequences (C0 except tab and newline, DEL, C1). */
+    /** Shows control and bidi characters by name, so that they are seen and do nothing. */
     private function plain(string $text): string
     {
-        return (string) preg_replace('/[\x00-\x08\x0B-\x1F\x7F-\x{9F}]/u', '', mb_scrub($text, 'UTF-8'));
+        return ControlCharacters::reveal($text);
     }
 
     /** For one-line messages naming a path, which may hold control sequences or console tags. */
