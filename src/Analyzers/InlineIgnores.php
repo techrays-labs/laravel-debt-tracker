@@ -59,7 +59,7 @@ class InlineIgnores
         $rules = [];
         $invalid = [];
         $tokens = \PhpToken::tokenize($source);
-        $sourceLines = preg_split('/\R/', $source) ?: [];
+        $sourceLines = preg_split('/\r\n|\n|\r/', $source) ?: [];
         $code = [];
 
         foreach ($tokens as $token) {
@@ -75,7 +75,7 @@ class InlineIgnores
                 continue;
             }
 
-            $lines = preg_split('/\R/', rtrim($token->text)) ?: [];
+            $lines = preg_split('/\r\n|\n|\r/', rtrim($token->text)) ?: [];
             $end = $token->line + count($lines) - 1;
 
             foreach ($lines as $offset => $text) {
