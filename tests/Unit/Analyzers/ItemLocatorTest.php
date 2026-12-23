@@ -107,3 +107,28 @@ it('shows a class by its fully qualified name', function () {
         ->expectsOutputToContain('Debt breakdown for: A\Foo')
         ->assertExitCode(0);
 });
+
+it('gives a docblock line to the class or method it documents', function () {
+    $root = tempProject(['Doc.php' => <<<'PHP'
+<?php
+
+namespace App;
+
+/**
+ * TODO: line 6
+ */
+class Doc
+{
+    /**
+     * TODO: line 11
+     */
+    public function run(): void {}
+}
+PHP]);
+
+    $ast = (new AstParser)->parse("{$root}/Doc.php");
+    $locator = new ItemLocator;
+
+    expect($locator->locate($ast, 6))->toBe(['App\Doc', null])
+        ->and($locator->locate($ast, 11))->toBe(['App\Doc', 'run']);
+});

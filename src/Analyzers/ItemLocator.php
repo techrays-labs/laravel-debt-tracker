@@ -22,7 +22,7 @@ class ItemLocator
      */
     public function locate(array $ast, int $line): array
     {
-        $contains = static fn (Node $node): bool => $node->getStartLine() <= $line && $line <= $node->getEndLine();
+        $contains = static fn (Node $node): bool => ($node->getDocComment()?->getStartLine() ?? $node->getStartLine()) <= $line && $line <= $node->getEndLine();
 
         $class = (new NodeFinder)->findFirst(
             $ast,

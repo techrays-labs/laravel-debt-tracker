@@ -24,7 +24,8 @@ class ClassAnalyzer
         $grouped = [];
 
         foreach ($allItems as $item) {
-            if ($item->className === null) {
+            // 'Anonymous' is a placeholder, not a name: unrelated classes would share one row.
+            if ($item->className === null || $item->className === 'Anonymous') {
                 continue;
             }
 
