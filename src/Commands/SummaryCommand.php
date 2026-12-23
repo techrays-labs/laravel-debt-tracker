@@ -81,11 +81,13 @@ class SummaryCommand extends Command
         $this->printWarnings($tracker);
 
         $hours = number_format($result->estimatedHours, 1);
+        $density = number_format($result->density, 1);
         $files = count($result->fileResults);
 
         $this->line(
             "[Techrays Debt Tracker] Grade: {$result->grade}"
             ." | Score: {$result->totalScore}"
+            ." | Density: {$density} pts/1k lines"
             ." | Est: {$hours}h"
             ." | Files: {$files}"
         );

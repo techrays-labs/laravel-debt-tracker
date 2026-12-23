@@ -17,7 +17,7 @@ use TechRaysLabs\DebtTracker\ValueObjects\ScanResult;
  */
 final class AgentFormatSerializer
 {
-    public const SCHEMA_VERSION = '1.0';
+    public const SCHEMA_VERSION = '1.1';
 
     public function __construct(private readonly AgentSummaryBuilder $summaries) {}
 
@@ -38,6 +38,7 @@ final class AgentFormatSerializer
             'schema_version' => self::SCHEMA_VERSION,
             'grade' => $result->grade,
             'total_score' => $result->totalScore,
+            'density' => round($result->density, 1),
             'estimated_hours' => round($result->estimatedHours, 1),
             'file_count' => count($result->fileResults),
             'item_count' => $result->totalItems(),

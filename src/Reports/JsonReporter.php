@@ -52,6 +52,7 @@ class JsonReporter
             'generated_at' => $result->generatedAt->format(\DateTimeInterface::ATOM),
             'grade' => $result->grade,
             'total_score' => $result->totalScore,
+            'density' => round($result->density, 1),
             'estimated_hours' => round($result->estimatedHours, 1),
             'file_count' => count($result->fileResults),
             'item_count' => $result->totalItems(),

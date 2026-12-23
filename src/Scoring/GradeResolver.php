@@ -5,25 +5,22 @@ declare(strict_types=1);
 namespace TechRaysLabs\DebtTracker\Scoring;
 
 /**
- * Maps a total debt score to a letter grade and terminal colour.
+ * Maps a debt density to a letter grade and terminal colour.
  */
 class GradeResolver
 {
-    private const THRESHOLDS = [
-        'A' => [0, 100],
-        'B' => [101, 300],
-        'C' => [301, 600],
-        'D' => [601, 1000],
-        'F' => [1001, PHP_INT_MAX],
-    ];
+    /**
+     * @param  array<string, int|float>  $thresholds  Inclusive upper bound per grade, best grade first
+     */
+    public function __construct(private readonly array $thresholds = ['A' => 10, 'B' => 30, 'C' => 60, 'D' => 100]) {}
 
     /**
-     * Returns the letter grade for the given total score.
+     * Returns the letter grade for a debt density (points per 1,000 lines).
      */
-    public function resolve(int $totalScore): string
+    public function resolve(float $density): string
     {
-        foreach (self::THRESHOLDS as $grade => [$min, $max]) {
-            if ($totalScore >= $min && $totalScore <= $max) {
+        foreach ($this->thresholds as $grade => $max) {
+            if ($density <= $max) {
                 return $grade;
             }
         }

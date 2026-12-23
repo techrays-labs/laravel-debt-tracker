@@ -20,6 +20,9 @@ final class ScanResult
      * @param  string  $projectPath  Absolute path to the scanned project
      * @param  array<string,int>  $byAuthor  Total debt score per git author
      * @param  array<string,int>  $byAiTool  Total debt score per AI co-author tool (Claude, GitHub Copilot, ...)
+     * @param  int  $scannedLines  Physical lines of the PHP files that were scanned
+     * @param  float  $density  Non-dependency debt points per 1,000 scanned lines
+     * @param  int  $ignoredCount  Items suppressed by inline ignores
      */
     public function __construct(
         public readonly array $fileResults,
@@ -32,6 +35,9 @@ final class ScanResult
         public readonly string $projectPath,
         public readonly array $byAuthor = [],
         public readonly array $byAiTool = [],
+        public readonly int $scannedLines = 0,
+        public readonly float $density = 0.0,
+        public readonly int $ignoredCount = 0,
     ) {}
 
     /**

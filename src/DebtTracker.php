@@ -77,7 +77,7 @@ class DebtTracker
             ...(isset($this->config['ai_co_authors']) ? ['aiCoAuthors' => $this->config['ai_co_authors']] : []),
         );
         $scoreCalc = new ScoreCalculator;
-        $gradeResolver = new GradeResolver;
+        $gradeResolver = isset($this->config['grades']) ? new GradeResolver($this->config['grades']) : new GradeResolver;
         $estimator = new HoursEstimator;
         $classAnalyzer = new ClassAnalyzer;
 
@@ -97,6 +97,7 @@ class DebtTracker
 
         // Scan PHP files
         $fileResults = [];
+        $scannedLines = 0;
 
         $totalFiles = count($phpFiles);
 
@@ -106,6 +107,10 @@ class DebtTracker
             }
 
             $result = $fileAnalyzer->analyze($file);
+
+            if (! $astParser->failed($file)) {
+                $scannedLines += count(file($file) ?: []);
+            }
 
             if ($result->itemCount > 0) {
                 $fileResults[] = $result;
@@ -148,7 +153,10 @@ class DebtTracker
         $classResults = $classAnalyzer->extractClassResults($allItems);
         $totalScore = $scoreCalc->calculate($allItems);
         $byCategory = $scoreCalc->byCategory($allItems);
-        $grade = $gradeResolver->resolve($totalScore);
+        // Dependency points do not grow with the code, so they stay out of the density.
+        $codeScore = $totalScore - ($byCategory['dependency'] ?? 0);
+        $density = $scannedLines > 0 ? $codeScore / $scannedLines * 1000 : 0.0;
+        $grade = $gradeResolver->resolve($density);
         $hoursPerPoint = $this->config['cost']['hours_per_point'] ?? 0.25;
         $hours = $estimator->estimate($totalScore, $hoursPerPoint);
 
@@ -182,6 +190,8 @@ class DebtTracker
             projectPath: $projectRoot,
             byAuthor: $byAuthor,
             byAiTool: $byAiTool,
+            scannedLines: $scannedLines,
+            density: $density,
         );
     }
 

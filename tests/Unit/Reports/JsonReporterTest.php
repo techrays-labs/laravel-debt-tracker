@@ -43,6 +43,7 @@ function makeJsonScanResult(string $grade = 'B', int $score = 141): ScanResult
     );
 
     return new ScanResult(
+        density: 12.4,
         fileResults: [$fileResult],
         classResults: [$classResult],
         totalScore: $score,

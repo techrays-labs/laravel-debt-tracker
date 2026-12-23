@@ -36,7 +36,8 @@ it('skips an unparsable file and reports it in the warnings of the last scan onl
 
     expect(array_map(fn ($f) => $f->relativePath, $result->fileResults))->toBe(['app/Ok.php'])
         ->and($tracker->warnings())->toHaveCount(1)
-        ->and($tracker->warnings()[0])->toContain('Bad.php');
+        ->and($tracker->warnings()[0])->toContain('Bad.php')
+        ->and($result->scannedLines)->toBe(2);
 
     unlink($this->root.'/app/Bad.php');
     $tracker->scan(onlyDetectors: ['todos']);

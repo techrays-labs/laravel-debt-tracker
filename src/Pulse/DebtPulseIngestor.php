@@ -31,10 +31,11 @@ class DebtPulseIngestor
         // Time-series: one numeric entry per scan — powers the score trend chart.
         Pulse::record('debt_score', 'project', $result->totalScore)->max();
 
-        // Snapshot: current grade, score, hours, item count, and category breakdown.
+        // Snapshot: current grade, score, density, hours, item count, and category breakdown.
         Pulse::set('debt_summary', 'project', json_encode([
             'grade' => $result->grade,
             'score' => $result->totalScore,
+            'density' => round($result->density, 1),
             'hours' => $result->estimatedHours,
             'items' => $result->totalItems(),
             'byCategory' => $result->byCategory,

@@ -21,6 +21,9 @@
                 </div>
                 <div class="text-right text-sm text-gray-500 dark:text-gray-400">
                     <div>Score: <span class="font-semibold text-gray-800 dark:text-gray-200">{{ number_format($summary['score'] ?? 0) }}</span></div>
+                    @if (isset($summary['density']))
+                        <div>Density: <span class="font-semibold text-gray-800 dark:text-gray-200">{{ number_format($summary['density'], 1) }} pts/1k lines</span></div>
+                    @endif
                     <div>Est. Hours: <span class="font-semibold text-gray-800 dark:text-gray-200">{{ number_format($summary['hours'] ?? 0, 1) }}h</span></div>
                     <div>Items: <span class="font-semibold text-gray-800 dark:text-gray-200">{{ number_format($summary['items'] ?? 0) }}</span></div>
                 </div>
