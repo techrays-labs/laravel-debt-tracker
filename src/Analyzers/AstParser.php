@@ -85,6 +85,14 @@ class AstParser
     }
 
     /**
+     * Whether the file was skipped because it could not be read or parsed.
+     */
+    public function failed(string $filePath): bool
+    {
+        return isset($this->warnings[$filePath]);
+    }
+
+    /**
      * Returns all class-like (class, interface, trait, enum) nodes from an AST.
      *
      * @param  array<Node\Stmt>  $ast

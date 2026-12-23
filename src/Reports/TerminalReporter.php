@@ -42,12 +42,14 @@ class TerminalReporter
     {
         $color = $this->gradeColor($result->grade);
         $hours = number_format($result->estimatedHours, 1);
+        $density = number_format($result->density, 1);
         $files = count($result->fileResults);
         $items = $result->totalItems();
 
         $this->output->writeln(
             "  Project Grade: <fg={$color};options=bold>{$result->grade}</>"
             ."    Total Score: <options=bold>{$result->totalScore}</>"
+            ."    Density: <options=bold>{$density} pts/1k lines</>"
             ."    Est. Hours: <options=bold>{$hours}h</>"
             ."    Files: <options=bold>{$files}</>"
             ."    Items: <options=bold>{$items}</>"

@@ -42,6 +42,7 @@ class MarkdownReporter
         $badge = $this->gradeBadge($result->grade);
         $timestamp = $result->generatedAt->format('Y-m-d H:i:s');
         $hours = number_format($result->estimatedHours, 1);
+        $density = number_format($result->density, 1);
 
         return <<<MD
         # Technical Debt Report
@@ -53,6 +54,7 @@ class MarkdownReporter
         | Generated     | {$timestamp}              |
         | Project Grade | **{$result->grade}**      |
         | Total Score   | {$result->totalScore}     |
+        | Density       | {$density} pts/1k lines   |
         | Est. Hours    | {$hours}h                 |
         | Files Scanned | {$result->totalItems()}   |
 

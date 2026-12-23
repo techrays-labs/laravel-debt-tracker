@@ -14,6 +14,7 @@
 - PHP files are now parsed with the host PHP version's grammar instead of 8.2.
 - **Breaking:** an item's `className` (`class_name` in the agent format) is now the fully qualified name, and line-level items (TODO, security, N+1, dead code) now carry their class and method. Classes with the same short name are no longer merged. Baselines must be regenerated.
 - **Breaking:** the baseline file format is now version 2. A 2.x (version 1) baseline exits 2; regenerate it with `debt:scan --generate-baseline`.
+- **Breaking:** the grade is now based on debt density (non-dependency points per 1,000 scanned lines), not the total score: A up to 10, B up to 30, C up to 60, D up to 100, then F (change with the `grades` config key). Density is shown in the terminal, Markdown, `debt:summary` and Pulse outputs and added as `density` to the JSON and agent formats (agent `schema_version` `1.1`). `--max-score` is unchanged.
 
 ### Fixed
 - An unreadable or unparsable PHP file no longer aborts the scan: it is skipped and named on stderr by `debt:scan` and `debt:summary`.

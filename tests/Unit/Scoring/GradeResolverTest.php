@@ -4,44 +4,18 @@ declare(strict_types=1);
 
 use TechRaysLabs\DebtTracker\Scoring\GradeResolver;
 
-it('returns A for score 0', function () {
-    expect((new GradeResolver)->resolve(0))->toBe('A');
-});
+it('grades density with inclusive upper bounds', function (float $density, string $grade) {
+    expect((new GradeResolver)->resolve($density))->toBe($grade);
+})->with([
+    [0.0, 'A'], [10.0, 'A'], [10.1, 'B'], [30.0, 'B'], [30.1, 'C'],
+    [60.0, 'C'], [60.1, 'D'], [100.0, 'D'], [100.1, 'F'],
+]);
 
-it('returns A for score 100', function () {
-    expect((new GradeResolver)->resolve(100))->toBe('A');
-});
+it('applies custom thresholds', function () {
+    $resolver = new GradeResolver(['A' => 1, 'B' => 2, 'C' => 3, 'D' => 4]);
 
-it('returns B for score 101', function () {
-    expect((new GradeResolver)->resolve(101))->toBe('B');
-});
-
-it('returns B for score 300', function () {
-    expect((new GradeResolver)->resolve(300))->toBe('B');
-});
-
-it('returns C for score 301', function () {
-    expect((new GradeResolver)->resolve(301))->toBe('C');
-});
-
-it('returns C for score 600', function () {
-    expect((new GradeResolver)->resolve(600))->toBe('C');
-});
-
-it('returns D for score 601', function () {
-    expect((new GradeResolver)->resolve(601))->toBe('D');
-});
-
-it('returns D for score 1000', function () {
-    expect((new GradeResolver)->resolve(1000))->toBe('D');
-});
-
-it('returns F for score 1001', function () {
-    expect((new GradeResolver)->resolve(1001))->toBe('F');
-});
-
-it('returns F for score above 1000', function () {
-    expect((new GradeResolver)->resolve(9999))->toBe('F');
+    expect($resolver->resolve(1.5))->toBe('B')
+        ->and($resolver->resolve(4.1))->toBe('F');
 });
 
 it('returns correct color for grade A', function () {

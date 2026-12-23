@@ -85,3 +85,13 @@ it('records one warning per unparsable or unreadable file instead of raising', f
         unlink($broken);
     }
 });
+
+it('tells whether a file was skipped', function () {
+    $root = tempProject(['Bad.php' => "<?php\nclass {{{", 'Ok.php' => "<?php\n"]);
+    $parser = new AstParser;
+    $parser->parse("{$root}/Bad.php");
+    $parser->parse("{$root}/Ok.php");
+
+    expect($parser->failed("{$root}/Bad.php"))->toBeTrue()
+        ->and($parser->failed("{$root}/Ok.php"))->toBeFalse();
+});

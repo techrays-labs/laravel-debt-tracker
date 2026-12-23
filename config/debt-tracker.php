@@ -12,6 +12,8 @@ return [
         'nesting_depth' => 4,
         'complexity_per_method' => 10,
     ],
+    // Highest debt density (non-dependency points per 1,000 lines) for each grade; above D is F.
+    'grades' => ['A' => 10, 'B' => 30, 'C' => 60, 'D' => 100],
     'cost' => [
         'hours_per_point' => 0.25,
         'hourly_rate' => null,
