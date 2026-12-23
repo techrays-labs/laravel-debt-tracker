@@ -10,6 +10,7 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
 use TechRaysLabs\DebtTracker\Agent\AgentFormatSerializer;
 use TechRaysLabs\DebtTracker\Agent\RendersAgentFormat;
 use TechRaysLabs\DebtTracker\DebtTracker;
+use TechRaysLabs\DebtTracker\Exceptions\ScanFailedException;
 use TechRaysLabs\DebtTracker\Gating\BaselineFilter;
 use TechRaysLabs\DebtTracker\Gating\DebtGate;
 use TechRaysLabs\DebtTracker\Gating\ResolvesGateOptions;
@@ -111,6 +112,10 @@ class ScanCommand extends Command
         if ($isAgentFormat) {
             try {
                 $result = $tracker->scan(paths: $paths, onlyDetectors: $only);
+            } catch (ScanFailedException $e) {
+                $this->renderAgentError($serializer, 'SCAN_FAILED', $e->getMessage());
+
+                return self::INVALID;
             } catch (\Throwable $e) {
                 $this->renderAgentError($serializer, 'SCAN_FAILED', $e->getMessage());
 
@@ -122,23 +127,29 @@ class ScanCommand extends Command
             /** @var Progress<int>|null $bar */
             $bar = null;
 
-            $result = $tracker->scan(
-                paths: $paths,
-                onlyDetectors: $only,
-                onProgress: function (int $current, int $total, string $filePath) use (&$bar): void {
-                    if ($bar === null) {
-                        $bar = progress(label: 'Scanning files', steps: $total);
-                        $bar->start();
-                    }
+            try {
+                $result = $tracker->scan(
+                    paths: $paths,
+                    onlyDetectors: $only,
+                    onProgress: function (int $current, int $total, string $filePath) use (&$bar): void {
+                        if ($bar === null) {
+                            $bar = progress(label: 'Scanning files', steps: $total);
+                            $bar->start();
+                        }
 
-                    $bar->label(basename($filePath));
-                    $bar->advance();
+                        $bar->label(basename($filePath));
+                        $bar->advance();
 
-                    if ($current === $total) {
-                        $bar->finish();
-                    }
-                },
-            );
+                        if ($current === $total) {
+                            $bar->finish();
+                        }
+                    },
+                );
+            } catch (ScanFailedException $e) {
+                $this->components->error($e->getMessage());
+
+                return self::INVALID;
+            }
 
             $reporter = new TerminalReporter($this->output);
             $reporter->render($result);

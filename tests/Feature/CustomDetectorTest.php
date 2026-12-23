@@ -3,10 +3,14 @@
 declare(strict_types=1);
 
 use TechRaysLabs\DebtTracker\Agent\AgentTools;
+use TechRaysLabs\DebtTracker\Analyzers\AstParser;
+use TechRaysLabs\DebtTracker\Analyzers\FileAnalyzer;
 use TechRaysLabs\DebtTracker\DebtTracker;
 use TechRaysLabs\DebtTracker\Detectors\Contracts\DetectorInterface;
 use TechRaysLabs\DebtTracker\Exceptions\ScanFailedException;
 use TechRaysLabs\DebtTracker\Gating\BaselineFilter;
+use TechRaysLabs\DebtTracker\Git\GitBlameReader;
+use TechRaysLabs\DebtTracker\Scoring\ScoreCalculator;
 use TechRaysLabs\DebtTracker\Tests\TestCase;
 use TechRaysLabs\DebtTracker\ValueObjects\DebtItem;
 
@@ -116,3 +120,50 @@ it('reports an unknown @debt-ignore type, but not when a custom detector did not
         ->and(scannedItems($tracker, 'todos'))->toBe([])
         ->and(scannedItems(customTracker("<?php\n// @debt-ignore no_dumps wanted\n\$a;\n"), 'todos'))->toBe([]);
 });
+
+class BrokenDetector extends NoDumpDetector
+{
+    public function getName(): string
+    {
+        return 'broken';
+    }
+
+    public function detect(string $filePath, array $context = []): array
+    {
+        throw new Error('typo here');
+    }
+}
+
+it('warns once per throwing detector and still completes the scan', function () {
+    $tracker = new DebtTracker([
+        'project_root' => tempProject([
+            'app/A.php' => "<?php\n// @debt-ignore broken_type wanted\n// TODO x\n",
+            'app/B.php' => "<?php\n\$b;\n",
+        ]),
+        'git' => ['enabled' => false],
+        'custom_detectors' => [BrokenDetector::class],
+    ]);
+
+    expect(scannedItems($tracker))->toBe(['todo:3:TODO: x'])
+        ->and($tracker->warnings())->toHaveCount(1)
+        ->and($tracker->warnings()[0])->toMatch('~^Detector broken failed on app/[AB]\.php: typo here$~');
+});
+
+it('exposes detector failures from the file analyzer', function () {
+    $root = tempProject(['A.php' => "<?php\n\$a;\n"]);
+    $analyzer = new FileAnalyzer([new BrokenDetector], new AstParser, new GitBlameReader($root), new ScoreCalculator, $root);
+
+    expect($analyzer->warnings())->toBe([]);
+    $analyzer->analyze("{$root}/A.php");
+    $analyzer->analyze("{$root}/A.php");
+
+    expect($analyzer->warnings())->toBe(['Detector broken failed on A.php: typo here']);
+});
+
+it('exits 2 for an unusable custom detector', function (string $command, string $format) {
+    config(['debt-tracker.custom_detectors' => ['Nope\\Missing']]);
+
+    $this->artisan($command, ['--format' => $format])
+        ->expectsOutputToContain($format === 'agent' ? '"code":"SCAN_FAILED"' : 'Cannot create custom detector')
+        ->assertExitCode(2);
+})->with(['debt:scan', 'debt:summary'])->with(['full', 'agent']);
