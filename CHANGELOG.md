@@ -13,6 +13,8 @@
 - **Breaking:** the baseline file format is now version 2. A 2.x (version 1) baseline exits 2; regenerate it with `debt:scan --generate-baseline`.
 
 ### Fixed
+- A line in a class or method docblock (for example a TODO) is now attributed to that class or method.
+- Anonymous classes are no longer combined into a single `Anonymous` class row.
 - `git.enabled => false` now actually skips git blame.
 - The `ai_co_authors` config key is now honoured (it was ignored).
 - Setting `exclude_paths` no longer drops the coverage detector's built-in exclusions (`app/Http/Middleware`, `app/Providers`, `app/Console/Kernel.php`), so coverage debt for those files disappears.
