@@ -234,8 +234,8 @@ function makeCountingReader(bool $tracked = true): GitBlameReader
             }
 
             if ($args[1] === 'log') {
-                return in_array('--format=%H %at', $args, true)
-                    ? [0, FAKE_SHA." 1690000000\n"]
+                return in_array('--format=%H', $args, true)
+                    ? [0, FAKE_SHA."\n"]
                     : [0, "Claude <noreply@anthropic.com>\n"];
             }
 
@@ -283,28 +283,6 @@ it('getFileCommit returns the last commit touching a tracked file', function () 
 
 it('getFileCommit returns null for an untracked file', function () {
     expect(makeCountingReader(tracked: false)->getFileCommit('/tmp/project/File.php'))->toBeNull();
-});
-
-it('asks git once for the last commit behind a file age and sha', function () {
-    $reader = makeCountingReader();
-
-    expect($reader->getFileAge('/tmp/project/File.php'))->toBe($reader->daysSince(1690000000))
-        ->and($reader->getFileAge('/tmp/project/File.php'))->toBeGreaterThan(0)
-        ->and($reader->getFileCommit('/tmp/project/File.php'))->toBe(FAKE_SHA)
-        ->and($reader->calls)->toBe(['rev-parse' => 1, 'ls-files' => 1, 'log' => 1]);
-});
-
-it('counts whole days since a timestamp', function () {
-    expect((new GitBlameReader('/tmp'))->daysSince(time() - 3 * 86400 - 60))->toBe(3);
-});
-
-it('changes the blame settings hash with the mailmap', function () {
-    $root = tempProject(['a.php' => "<?php\n"], git: true);
-    $before = (new GitBlameReader($root))->blameSettings();
-
-    expect((new GitBlameReader($root))->blameSettings())->toBe($before);
-    file_put_contents("{$root}/.mailmap", "New <tester@example.test>\n");
-    expect((new GitBlameReader($root))->blameSettings())->not->toBe($before);
 });
 
 it('lists tracked files once however many files are asked for', function () {

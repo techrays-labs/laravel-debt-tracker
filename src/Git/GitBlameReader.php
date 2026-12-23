@@ -39,9 +39,6 @@ class GitBlameReader
     /** @var array<string, bool> absolute path => tracked, for paths the list cannot answer */
     private array $tracked = [];
 
-    /** @var array<string, array{sha: string, time: int}|null> absolute path => its last commit */
-    private array $lastCommits = [];
-
     /** @var array<string, ?string> commit sha => AI tool */
     private array $aiTools = [];
 
@@ -91,15 +88,7 @@ class GitBlameReader
     {
         $time = $this->getLineTimestamp($absolutePath, $lineNumber);
 
-        return $time === null ? $this->fallbackAge($absolutePath) : $this->daysSince($time);
-    }
-
-    /**
-     * Returns the whole days between a Unix timestamp and now.
-     */
-    public function daysSince(int $timestamp): int
-    {
-        return (int) floor((time() - $timestamp) / 86400);
+        return $time === null ? $this->fallbackAge($absolutePath) : (int) floor((time() - $time) / 86400);
     }
 
     /**
@@ -121,29 +110,11 @@ class GitBlameReader
             return null;
         }
 
-        return $this->lastCommit($absolutePath)['sha'] ?? null;
-    }
-
-    /**
-     * Returns a hash of the repository state that changes blame without a new
-     * commit to the file: mailmap, ignored revisions and a shallow boundary.
-     */
-    public function blameSettings(): string
-    {
-        [, $paths] = $this->runCommand(['git', 'rev-parse', '--show-toplevel', '--git-path', 'shallow']);
-        [, $settings] = $this->runCommand([
-            'git', 'config', '--type=path', '--get-regexp', '^(blame\.ignorerevsfile|mailmap\.(file|blob)|core\.(autocrlf|eol))$',
+        [$exitCode, $stdout] = $this->runCommand([
+            'git', 'log', '-1', '--format=%H', '--', $this->toRelative($absolutePath),
         ]);
 
-        [$top, $shallow] = explode("\n", $paths) + ['', ''];
-        $state = $settings.@file_get_contents($this->absolute($shallow, $this->projectRoot))."\0".@file_get_contents("{$top}/.mailmap");
-
-        foreach (explode("\n", $settings) as $setting) {
-            $file = $this->absolute(explode(' ', $setting, 2)[1] ?? '', $top);
-            $state .= "\0".(is_file($file) ? @file_get_contents($file) : '');
-        }
-
-        return hash('sha256', $state);
+        return $exitCode === 0 && trim($stdout) !== '' ? trim($stdout) : null;
     }
 
     /**
@@ -155,9 +126,16 @@ class GitBlameReader
             return $this->fallbackAge($absolutePath);
         }
 
-        $commit = $this->lastCommit($absolutePath);
+        $relative = $this->toRelative($absolutePath);
+        [$exitCode, $stdout] = $this->runCommand([
+            'git', 'log', '-1', '--format=%ad', '--date=unix', '--', $relative,
+        ]);
 
-        return $commit === null ? null : $this->daysSince($commit['time']);
+        if ($exitCode !== 0 || trim($stdout) === '') {
+            return null;
+        }
+
+        return (int) floor((time() - (int) trim($stdout)) / 86400);
     }
 
     /**
@@ -278,11 +256,6 @@ class GitBlameReader
         return $this->trackedFiles;
     }
 
-    private function absolute(string $path, string $base): string
-    {
-        return preg_match('#^([a-z]:)?[/\\\\]#i', $path) ? $path : $base.DIRECTORY_SEPARATOR.$path;
-    }
-
     private function escapedRoot(): string
     {
         return escapeshellarg($this->projectRoot);
@@ -342,21 +315,6 @@ class GitBlameReader
         return $this->blamedLines;
     }
 
-    /** @return array{sha: string, time: int}|null */
-    private function lastCommit(string $absolutePath): ?array
-    {
-        if (! array_key_exists($absolutePath, $this->lastCommits)) {
-            [$exitCode, $stdout] = $this->runCommand([
-                'git', 'log', '-1', '--format=%H %at', '--', $this->toRelative($absolutePath),
-            ]);
-
-            [$sha, $time] = explode(' ', trim($stdout)) + ['', ''];
-            $this->lastCommits[$absolutePath] = $exitCode === 0 && $sha !== '' ? ['sha' => $sha, 'time' => (int) $time] : null;
-        }
-
-        return $this->lastCommits[$absolutePath];
-    }
-
     private function commitAiTool(string $sha): ?string
     {
         [$exitCode, $trailers] = $this->runCommand([
@@ -406,6 +364,6 @@ class GitBlameReader
 
         $mtime = filemtime($absolutePath);
 
-        return $mtime !== false ? $this->daysSince($mtime) : null;
+        return $mtime !== false ? (int) floor((time() - $mtime) / 86400) : null;
     }
 }

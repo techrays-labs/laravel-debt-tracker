@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace TechRaysLabs\DebtTracker;
 
 use Closure;
-use Composer\InstalledVersions;
 use Illuminate\Contracts\Container\Container;
 use Symfony\Component\Finder\Finder;
 use TechRaysLabs\DebtTracker\Analyzers\AstParser;
@@ -27,7 +26,6 @@ use TechRaysLabs\DebtTracker\Scoring\GradeResolver;
 use TechRaysLabs\DebtTracker\Scoring\HoursEstimator;
 use TechRaysLabs\DebtTracker\Scoring\ScoreCalculator;
 use TechRaysLabs\DebtTracker\Support\PathMatcher;
-use TechRaysLabs\DebtTracker\Support\ScanCache;
 use TechRaysLabs\DebtTracker\ValueObjects\FileDebtResult;
 use TechRaysLabs\DebtTracker\ValueObjects\ScanResult;
 
@@ -62,7 +60,6 @@ class DebtTracker
      * @param  string[]  $excludePaths
      * @param  string[]  $onlyDetectors
      * @param  string[]|null  $onlyFiles  Project-relative files to limit the scan to; the result then has grade N/A
-     * @param  bool  $useCache  False neither reads nor writes the result cache
      */
     public function scan(
         array $paths = [],
@@ -70,7 +67,6 @@ class DebtTracker
         array $onlyDetectors = [],
         ?Closure $onProgress = null,
         ?array $onlyFiles = null,
-        bool $useCache = true,
     ): ScanResult {
         $root = $this->config['project_root'] ?? getcwd();
         $projectRoot = realpath($root) ?: $root;
@@ -111,20 +107,16 @@ class DebtTracker
             $scanFiles = array_values(array_intersect($phpFiles, $wanted));
         }
 
-        $useGit = (bool) ($this->config['git']['enabled'] ?? true);
-        $cache = $useCache && ($this->config['cache']['enabled'] ?? true) ? $this->openCache($projectRoot, $useGit ? $gitReader : null) : null;
-
         $fileAnalyzer = new FileAnalyzer(
             detectors: $detectors,
             astParser: $astParser,
             gitReader: $gitReader,
             scoreCalculator: $scoreCalc,
             projectRoot: $projectRoot,
-            useGit: $useGit,
+            useGit: (bool) ($this->config['git']['enabled'] ?? true),
             traitUsage: new TraitUsageIndex($phpFiles, $astParser),
             customDetectors: $customNames,
             allCustomRan: count(array_filter($selected, static fn (DetectorInterface $d) => $d->isEnabled())) === count($custom),
-            cache: $cache,
         );
 
         // Scan PHP files
@@ -150,8 +142,6 @@ class DebtTracker
                 $fileResults[] = $result;
             }
         }
-
-        $cache?->save();
 
         $this->warnings = array_merge($this->warnings, $astParser->warnings(), $fileAnalyzer->warnings());
 
@@ -324,7 +314,10 @@ class DebtTracker
             return null;
         }
 
-        $path = $this->absolutePath($path, $projectRoot);
+        if (! preg_match('#^([a-z]:)?[/\\\\]#i', $path)) {
+            $path = $projectRoot.DIRECTORY_SEPARATOR.$path;
+        }
+
         $report = CloverReport::load($path, $projectRoot);
 
         if ($report === null) {
@@ -336,27 +329,6 @@ class DebtTracker
         }
 
         return $report;
-    }
-
-    private function openCache(string $projectRoot, ?GitBlameReader $git): ScanCache
-    {
-        $versions = array_map(
-            static fn (string $package): array => InstalledVersions::isInstalled($package)
-                ? [InstalledVersions::getPrettyVersion($package), InstalledVersions::getReference($package)]
-                : [],
-            ['techrays-labs/laravel-debt-tracker', 'nikic/php-parser'],
-        );
-
-        return new ScanCache(
-            $this->absolutePath($this->config['cache']['path'] ?? 'storage/app/debt-tracker-scan-cache.json', $projectRoot),
-            // The PHP version decides which grammar files are parsed with.
-            hash('sha256', (string) json_encode([$versions, PHP_VERSION, $this->config, $git?->blameSettings()], JSON_PARTIAL_OUTPUT_ON_ERROR)),
-        );
-    }
-
-    private function absolutePath(string $path, string $projectRoot): string
-    {
-        return preg_match('#^([a-z]:)?[/\\\\]#i', $path) ? $path : $projectRoot.DIRECTORY_SEPARATOR.$path;
     }
 
     /**
