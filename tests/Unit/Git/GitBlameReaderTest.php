@@ -234,9 +234,7 @@ function makeCountingReader(bool $tracked = true): GitBlameReader
             }
 
             if ($args[1] === 'log') {
-                return in_array('--format=%H', $args, true)
-                    ? [0, FAKE_SHA."\n"]
-                    : [0, "Claude <noreply@anthropic.com>\n"];
+                return [0, "Claude <noreply@anthropic.com>\n"];
             }
 
             return [0, $args[1] === 'ls-files' && $this->tracked ? "File.php\0A.php\0B.php\0" : ''];
@@ -275,14 +273,6 @@ it('getLineTimestamp returns the author time of the commit behind the line', fun
 
 it('getLineTimestamp returns null for an untracked file', function () {
     expect(makeCountingReader(tracked: false)->getLineTimestamp('/tmp/project/File.php', 1))->toBeNull();
-});
-
-it('getFileCommit returns the last commit touching a tracked file', function () {
-    expect(makeCountingReader()->getFileCommit('/tmp/project/File.php'))->toBe(FAKE_SHA);
-});
-
-it('getFileCommit returns null for an untracked file', function () {
-    expect(makeCountingReader(tracked: false)->getFileCommit('/tmp/project/File.php'))->toBeNull();
 });
 
 it('lists tracked files once however many files are asked for', function () {

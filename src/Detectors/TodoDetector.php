@@ -63,7 +63,7 @@ class TodoDetector implements DetectorInterface
             foreach ($patterns as $pattern) {
                 if (preg_match($pattern, $line, $matches)) {
                     $keyword = strtoupper($matches[1]);
-                    $description = trim(substr($matches[2], 0, 200));
+                    $description = trim(mb_strcut($matches[2], 0, 200, 'UTF-8'));
 
                     $items[] = $this->itemAt($filePath, $lineNumber, "{$keyword}: {$description}", $git);
 

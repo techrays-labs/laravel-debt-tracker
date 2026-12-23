@@ -44,3 +44,24 @@ it('skips an unparsable file and reports it in the warnings of the last scan onl
 
     expect($tracker->warnings())->toBe([]);
 });
+
+it('keeps each warning on one line, whatever a file is called', function () {
+    file_put_contents($this->root."/app/Bad\r\n::error::x.php", "<?php\nclass {{{");
+    $tracker = new DebtTracker(['project_root' => $this->root, 'git' => ['enabled' => false]]);
+
+    $tracker->scan(onlyDetectors: ['todos']);
+
+    expect($tracker->warnings())->toHaveCount(1)
+        ->and($tracker->warnings()[0])->toContain('::error::x.php')->not->toContain("\n")->not->toContain("\r");
+});
+
+it('reads traits outside the narrowed paths without reporting on them', function () {
+    mkdir($this->root.'/app/Models');
+    file_put_contents($this->root.'/app/Models/A.php', "<?php\nnamespace App;\nclass A {\n    use T;\n    private function used() {}\n}\n");
+    file_put_contents($this->root.'/app/T.php', "<?php\nnamespace App;\n// TODO outside\ntrait T { public function go() { \$this->used(); } }\n");
+    $tracker = new DebtTracker(['project_root' => $this->root, 'git' => ['enabled' => false]]);
+
+    $result = $tracker->scan(paths: ['app/Models'], onlyDetectors: ['dead_code', 'todos']);
+
+    expect($result->fileResults)->toBe([]);
+});

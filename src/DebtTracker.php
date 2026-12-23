@@ -46,11 +46,13 @@ class DebtTracker
     /**
      * What the last scan could not use: unreadable reports and skipped files.
      *
-     * @return string[]
+     * @return string[] one line each
      */
     public function warnings(): array
     {
-        return $this->warnings;
+        // File names and exception messages can hold line breaks, which would let them
+        // start a line of their own (e.g. a GitHub workflow command).
+        return str_replace(["\r", "\n"], ' ', $this->warnings);
     }
 
     /**
@@ -100,6 +102,9 @@ class DebtTracker
         $phpFiles = $this->collectFiles($projectRoot, $scanPaths, $exclude);
 
         // The trait index needs every file, even when only some are reported.
+        $indexFiles = $paths === []
+            ? $phpFiles
+            : array_values(array_unique([...$this->collectFiles($projectRoot, $this->config['scan_paths'] ?? ['app'], $exclude), ...$phpFiles]));
         $scanFiles = $phpFiles;
 
         if ($onlyFiles !== null) {
@@ -114,7 +119,7 @@ class DebtTracker
             scoreCalculator: $scoreCalc,
             projectRoot: $projectRoot,
             useGit: (bool) ($this->config['git']['enabled'] ?? true),
-            traitUsage: new TraitUsageIndex($phpFiles, $astParser),
+            traitUsage: new TraitUsageIndex($indexFiles, $astParser),
             customDetectors: $customNames,
             allCustomRan: count(array_filter($selected, static fn (DetectorInterface $d) => $d->isEnabled())) === count($custom),
         );

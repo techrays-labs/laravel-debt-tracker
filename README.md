@@ -208,9 +208,8 @@ Agent → proposes a refactor of PaymentService::process() to the developer, cit
 
 #### Threat model (MCP-5)
 
-The server is **read-only by design**: no tool accepts a shell command or
-changes your code. Path arguments are not confined to the project root, so
-connect only agents you trust. Exactly four tools are exposed, enforced by an
+The server is **read-only by design**: no tool accepts a shell command, a
+file path outside the project root, or changes your code. Exactly four tools are exposed, enforced by an
 integration test against the real protocol. Scan warnings (skipped files, an
 unreadable coverage report) are not returned by the tools. Auto-fixing or
 code-writing is explicitly out of scope for this interface; if you want an

@@ -77,6 +77,8 @@ class FileAnalyzer
 
             try {
                 $items = $detector->detect($filePath, $context);
+                // Throws a TypeError on anything else, so a custom detector fails here and is named.
+                $items = (static fn (DebtItem ...$found) => $found)(...array_values($items));
                 $allItems = array_merge($allItems, $items);
 
                 if (isset($custom[$detector->getName()])) {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TechRaysLabs\DebtTracker\Agent;
 
+use InvalidArgumentException;
 use TechRaysLabs\DebtTracker\DebtTracker;
 use TechRaysLabs\DebtTracker\Gating\DebtGate;
 use TechRaysLabs\DebtTracker\Gating\GateOptions;
@@ -35,7 +36,7 @@ final class AgentTools
     public function scan(?string $path = null, ?array $only = null, int $limit = 10): array
     {
         $result = $this->tracker->scan(
-            paths: $path !== null ? [$path] : [],
+            paths: $path !== null ? [$this->insideProject($path)] : [],
             onlyDetectors: $only ?? [],
         );
 
@@ -50,7 +51,7 @@ final class AgentTools
     public function showFile(string $path): array
     {
         $projectRoot = config('debt-tracker.project_root', base_path());
-        $fileResult = $this->lookup->findFile($path, $projectRoot);
+        $fileResult = $this->lookup->findFile($this->insideProject($path), $projectRoot);
 
         return [
             'file' => $path,
@@ -100,5 +101,22 @@ final class AgentTools
             'total_score' => $result->totalScore,
             'density' => $result->density,
         ];
+    }
+
+    /**
+     * The path relative to the project root, with symlinks and ".." resolved.
+     *
+     * @throws InvalidArgumentException for a path that is missing or outside the project, alike
+     */
+    private function insideProject(string $path): string
+    {
+        $root = (string) realpath(config('debt-tracker.project_root', base_path()));
+        $real = realpath($root.DIRECTORY_SEPARATOR.ltrim($path, DIRECTORY_SEPARATOR));
+
+        if ($root === '' || $real === false || ! str_starts_with($real.DIRECTORY_SEPARATOR, rtrim($root, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR)) {
+            throw new InvalidArgumentException("Path not found in the project: {$path}");
+        }
+
+        return ltrim(substr($real, strlen($root)), DIRECTORY_SEPARATOR);
     }
 }

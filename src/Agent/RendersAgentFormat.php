@@ -29,7 +29,7 @@ trait RendersAgentFormat
     {
         $this->line(json_encode(
             $serializer->serialize($result, $limit, $newItems),
-            JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
+            JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR,
         ));
     }
 
@@ -37,7 +37,7 @@ trait RendersAgentFormat
     {
         $this->line(json_encode(
             $serializer->serializeError($code, $message),
-            JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
+            JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR,
         ));
     }
 }
