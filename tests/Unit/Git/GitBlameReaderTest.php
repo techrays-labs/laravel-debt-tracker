@@ -189,3 +189,98 @@ it('getLineAiTool respects a custom ai_co_authors map', function () {
 
     expect($reader->getLineAiTool('/tmp/project/File.php', 1))->toBe('Internal Bot');
 });
+
+// --- one blame per file ---
+
+const OTHER_SHA = 'cafebabecafebabecafebabecafebabecafebabe';
+
+/**
+ * A reader over a fake 10-line file that records every git call. Porcelain
+ * prints a commit's headers only on its first appearance: odd lines belong to
+ * FAKE_SHA, even lines to OTHER_SHA.
+ */
+function makeCountingReader(bool $tracked = true): GitBlameReader
+{
+    return new class('/tmp/project', $tracked) extends GitBlameReader
+    {
+        /** @var array<string, int> */
+        public array $calls = [];
+
+        public function __construct(string $root, private readonly bool $tracked)
+        {
+            parent::__construct($root);
+        }
+
+        protected function runCommand(array $args): array
+        {
+            $this->calls[$args[1]] = ($this->calls[$args[1]] ?? 0) + 1;
+
+            if ($args[1] === 'blame') {
+                $out = '';
+
+                for ($line = 1; $line <= 10; $line++) {
+                    $sha = $line % 2 ? FAKE_SHA : OTHER_SHA;
+                    $out .= "{$sha} {$line} {$line} 1\n";
+
+                    if ($line <= 2) {
+                        $name = $line === 1 ? 'Jane Doe' : 'John Roe';
+                        $out .= "author {$name}\nauthor-time ".(1690000000 + $line)."\n";
+                    }
+
+                    $out .= "filename File.php\n\tauthor Not A Header\n";
+                }
+
+                return [0, $out];
+            }
+
+            if ($args[1] === 'log') {
+                return in_array('--format=%H', $args, true)
+                    ? [0, FAKE_SHA."\n"]
+                    : [0, "Claude <noreply@anthropic.com>\n"];
+            }
+
+            return [$args[1] === 'ls-files' && ! $this->tracked ? 1 : 0, ''];
+        }
+    };
+}
+
+it('runs git blame once for age, author and AI tool across the lines of one file', function () {
+    $reader = makeCountingReader();
+
+    foreach (range(1, 10) as $line) {
+        expect($reader->getLineAge('/tmp/project/File.php', $line))->toBeGreaterThan(0)
+            ->and($reader->getLineAuthor('/tmp/project/File.php', $line))->toBe($line % 2 ? 'Jane Doe' : 'John Roe')
+            ->and($reader->getLineAiTool('/tmp/project/File.php', $line))->toBe('Claude');
+    }
+
+    expect($reader->calls)->toBe(['rev-parse' => 1, 'ls-files' => 1, 'blame' => 1, 'log' => 2]);
+});
+
+it('blames again when a different file is asked for', function () {
+    $reader = makeCountingReader();
+
+    $reader->getLineAuthor('/tmp/project/A.php', 1);
+    $reader->getLineAuthor('/tmp/project/B.php', 1);
+
+    expect($reader->calls['blame'])->toBe(2);
+});
+
+it('getLineTimestamp returns the author time of the commit behind the line', function () {
+    $reader = makeCountingReader();
+
+    expect($reader->getLineTimestamp('/tmp/project/File.php', 3))->toBe(1690000001)
+        ->and($reader->getLineTimestamp('/tmp/project/File.php', 4))->toBe(1690000002)
+        ->and($reader->getLineTimestamp('/tmp/project/File.php', 11))->toBeNull();
+});
+
+it('getLineTimestamp returns null for an untracked file', function () {
+    expect(makeCountingReader(tracked: false)->getLineTimestamp('/tmp/project/File.php', 1))->toBeNull();
+});
+
+it('getFileCommit returns the last commit touching a tracked file', function () {
+    expect(makeCountingReader()->getFileCommit('/tmp/project/File.php'))->toBe(FAKE_SHA);
+});
+
+it('getFileCommit returns null for an untracked file', function () {
+    expect(makeCountingReader(tracked: false)->getFileCommit('/tmp/project/File.php'))->toBeNull();
+});

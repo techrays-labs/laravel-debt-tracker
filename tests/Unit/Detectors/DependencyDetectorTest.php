@@ -190,3 +190,30 @@ it('uses cached results on second call', function () {
     // Second call should not call fetchPackagistData again (cache hit)
     expect($secondCount)->toBe($firstCount);
 });
+
+it('does not pause between packages served from the cache', function () {
+    $names = array_map(fn (int $i) => "vendor/package-{$i}", range(1, 5));
+
+    [$composerJson, $dir] = makeTempComposer(
+        array_fill_keys($names, '^1.0'),
+        array_map(fn (string $name) => ['name' => $name, 'version' => '1.0.0'], $names)
+    );
+
+    $detector = new class(projectRoot: $dir) extends DependencyDetector
+    {
+        protected function fetchPackagistData(string $package): ?array
+        {
+            return ['abandoned' => false, 'latest' => '1.0.0'];
+        }
+    };
+
+    $detector->detect($composerJson);
+
+    $start = microtime(true);
+    $detector->detect($composerJson);
+    $elapsed = microtime(true) - $start;
+
+    cleanupTempDir($dir);
+
+    expect($elapsed)->toBeLessThan(0.3);
+});
