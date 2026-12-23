@@ -59,6 +59,16 @@ return [
         'Codex' => ['codex', 'openai'],
         'Devin' => ['devin'],
     ],
+    // Used only by the AI commands; nothing is sent unless driver, api_key and model are set.
+    'ai' => [
+        // anthropic or openai (also for OpenAI-compatible APIs, via base_url)
+        'driver' => env('DEBT_TRACKER_AI_DRIVER'),
+        'api_key' => env('DEBT_TRACKER_AI_KEY'),
+        'model' => env('DEBT_TRACKER_AI_MODEL'),
+        'base_url' => env('DEBT_TRACKER_AI_BASE_URL'),
+        'max_items' => 10,
+        'max_tokens' => 8192,
+    ],
     'pulse' => [
         'enabled' => true,
     ],
