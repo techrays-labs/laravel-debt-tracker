@@ -7,6 +7,7 @@
 ### Added
 - Coverage from a Clover report: set `coverage.clover_path` and public methods the report shows as not executed are flagged. Files absent from the report use the test file heuristic. A report that cannot be read is reported on stderr by `debt:scan` and `debt:summary`.
 - Inline ignores: `// @debt-ignore <type>[,<type>] <reason>` on the flagged line or the line above; above a class or method it covers the whole block. Without a reason it does nothing and is reported as a todo item. Reports show the ignored count (`ignored_count` in JSON and agent formats). Dependency items come from `composer.json`, which has no comments, so they cannot be ignored.
+- Custom detectors: list classes implementing `DetectorInterface` under `custom_detectors`. They are resolved from the container and work with `--only`, reports, baseline and MCP; a class that cannot be used fails the scan with its name. `@debt-ignore` accepts a custom detector's name or item type (make them equal, or a lone item type is reported as unknown in files where the detector found nothing).
 
 ### Changed
 - **Breaking:** PHP 8.3+ and Laravel 12 or 13 are now required. PHP 8.2 and Laravel 10/11 are no longer supported.

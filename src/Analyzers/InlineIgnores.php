@@ -27,11 +27,16 @@ class InlineIgnores
     /**
      * @param  array<Node\Stmt>|null  $ast
      * @param  DebtItem[]  $items
-     * @return array{items: DebtItem[], ignored: int, invalid: int[]} `invalid` = lines of comments without a reason
+     * @param  array<string, string[]>  $custom  Custom detector name => item types it produced in this file
+     * @param  bool  $allRan  False when a custom detector was skipped, so an unknown word may be its type
+     * @return array{items: DebtItem[], ignored: int, invalid: array<int, string>} `invalid` = line => what is wrong there
      */
-    public function filter(string $source, ?array $ast, array $items): array
+    public function filter(string $source, ?array $ast, array $items, array $custom = [], bool $allRan = true): array
     {
-        [$rules, $invalid] = str_contains($source, '@debt-ignore') ? $this->read($source, $ast ?? []) : [[], []];
+        $known = [...self::BUILT_IN, ...array_keys($custom), ...array_column($items, 'type')];
+        [$rules, $invalid] = str_contains($source, '@debt-ignore')
+            ? $this->read($source, $ast ?? [], $custom, $allRan ? $known : null)
+            : [[], []];
 
         $kept = array_values(array_filter($items, static function (DebtItem $item) use ($rules): bool {
             foreach ($rules as [$types, $from, $to]) {
@@ -48,9 +53,11 @@ class InlineIgnores
 
     /**
      * @param  array<Node\Stmt>  $ast
-     * @return array{0: list<array{0: string[], 1: int, 2: int}>, 1: int[]} Rules as [types, first line, last line]
+     * @param  array<string, string[]>  $custom
+     * @param  string[]|null  $known  Words accepted as a lone type; null accepts any
+     * @return array{0: list<array{0: string[], 1: int, 2: int}>, 1: array<int, string>} Rules as [types, first line, last line]
      */
-    private function read(string $source, array $ast): array
+    private function read(string $source, array $ast, array $custom, ?array $known): array
     {
         $blocks = (new NodeFinder)->find(
             $ast,
@@ -90,9 +97,20 @@ class InlineIgnores
                 $types = $this->types($match[1]);
 
                 if ($types === null) {
-                    $invalid[] = $line;
+                    $invalid[$line] = '@debt-ignore without a reason';
 
                     continue;
+                }
+
+                // A lone unknown word is a reason without a type; a comma list may name types not seen here.
+                if (count($types) === 1 && $known !== null && ! in_array($types[0], $known, true)) {
+                    $invalid[$line] = "@debt-ignore with unknown type \"{$types[0]}\"";
+
+                    continue;
+                }
+
+                foreach ($types as $type) {
+                    $types = [...$types, ...$custom[$type] ?? []];
                 }
 
                 // A comment beside code is about that line, not what follows.
@@ -137,7 +155,7 @@ class InlineIgnores
 
     /**
      * @param  string  $arguments  What follows the directive
-     * @return string[]|null Item types, or null when the type list or reason is missing
+     * @return string[]|null Type words, or null when the type list or reason is missing
      */
     private function types(string $arguments): ?array
     {
@@ -145,12 +163,9 @@ class InlineIgnores
             return null;
         }
 
-        $types = array_map(
+        return array_map(
             static fn (string $type): string => self::ALIASES[$type] ?? $type,
             preg_split('/\s*,\s*/', $parts[1]) ?: [],
         );
-
-        // A lone unknown word is a reason without a type; a comma list may name custom detector types.
-        return count($types) > 1 || in_array($types[0], self::BUILT_IN, true) ? $types : null;
     }
 }

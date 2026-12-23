@@ -16,7 +16,7 @@ use TechRaysLabs\DebtTracker\ValueObjects\ScanResult;
 
 /**
  * @param  array<int, array{0: string, 1: int}>  $items  [type, line]
- * @return array{items: string[], ignored: int, invalid: int[]} Surviving items as "type:line"
+ * @return array{items: string[], ignored: int, invalid: array<int, string>} Surviving items as "type:line"
  */
 function filterIgnores(string $source, array $items): array
 {
@@ -104,7 +104,7 @@ it('accepts detector names for item types', function () {
 
 it('suppresses nothing and reports the line when the reason is missing', function (string $comment) {
     expect(filterIgnores("<?php\n{$comment}\neval(\$a);", [['security', 3]]))
-        ->toBe(['items' => ['security:3'], 'ignored' => 0, 'invalid' => [2]]);
+        ->toBe(['items' => ['security:3'], 'ignored' => 0, 'invalid' => [2 => '@debt-ignore without a reason']]);
 })->with([
     '// @debt-ignore security',
     '// @debt-ignore',
@@ -201,7 +201,7 @@ it('covers only its own line when code follows the comment on that line', functi
 
 it('rejects a single word that is not a known type, but accepts comma lists for custom detectors', function () {
     expect(filterIgnores("<?php\n// @debt-ignore trusted input\neval(\$a);", [['security', 3]]))
-        ->toBe(['items' => ['security:3'], 'ignored' => 0, 'invalid' => [2]])
+        ->toBe(['items' => ['security:3'], 'ignored' => 0, 'invalid' => [2 => '@debt-ignore with unknown type "trusted"']])
         ->and(filterIgnores("<?php\n// @debt-ignore my_rule,other legacy\n\$a;", [['my_rule', 3]]))
         ->toBe(['items' => [], 'ignored' => 1, 'invalid' => []]);
 });

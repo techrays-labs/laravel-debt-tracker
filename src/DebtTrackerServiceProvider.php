@@ -33,7 +33,7 @@ class DebtTrackerServiceProvider extends ServiceProvider
             $config = $app['config']['debt-tracker'];
             $config['project_root'] = base_path();
 
-            return new DebtTracker($config);
+            return new DebtTracker($config, $app);
         });
 
         $this->app->singleton(MarkdownReporter::class, fn () => new MarkdownReporter);

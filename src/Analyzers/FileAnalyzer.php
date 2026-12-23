@@ -18,6 +18,8 @@ class FileAnalyzer
 {
     /**
      * @param  DetectorInterface[]  $detectors
+     * @param  string[]  $customDetectors  Names of all configured custom detectors, run or not
+     * @param  bool  $allCustomRan  False when a custom detector is disabled or left out by --only
      */
     public function __construct(
         private readonly array $detectors,
@@ -29,6 +31,8 @@ class FileAnalyzer
         private readonly ?TraitUsageIndex $traitUsage = null,
         private readonly ItemLocator $itemLocator = new ItemLocator,
         private readonly InlineIgnores $inlineIgnores = new InlineIgnores,
+        private readonly array $customDetectors = [],
+        private readonly bool $allCustomRan = true,
     ) {}
 
     /**
@@ -50,6 +54,7 @@ class FileAnalyzer
         ];
 
         $allItems = [];
+        $custom = array_fill_keys($this->customDetectors, []);
 
         foreach ($this->detectors as $detector) {
             if (! $detector->isEnabled()) {
@@ -59,13 +64,17 @@ class FileAnalyzer
             try {
                 $items = $detector->detect($filePath, $context);
                 $allItems = array_merge($allItems, $items);
+
+                if (isset($custom[$detector->getName()])) {
+                    $custom[$detector->getName()] = array_values(array_unique(array_column($items, 'type')));
+                }
             } catch (\Throwable) {
                 // Never let a detector crash the entire scan.
             }
         }
 
-        $ignores = $this->inlineIgnores->filter((string) @file_get_contents($filePath), $ast, $allItems);
-        $allItems = array_merge($ignores['items'], $this->reasonlessIgnores($filePath, $ignores['invalid'], $context['git']));
+        $ignores = $this->inlineIgnores->filter((string) @file_get_contents($filePath), $ast, $allItems, $custom, $this->allCustomRan);
+        $allItems = array_merge($ignores['items'], $this->invalidIgnores($filePath, $ignores['invalid'], $context['git']));
 
         $allItems = array_map(fn (DebtItem $item) => $item->className === null
             ? $item->withLocation(...$this->itemLocator->locate($ast, $item->lineNumber))
@@ -84,18 +93,19 @@ class FileAnalyzer
     }
 
     /**
-     * Reports ignore comments without a reason, as part of the todos detector.
+     * Reports ignore comments that do nothing, as part of the todos detector.
      *
-     * @param  int[]  $lines
+     * @param  array<int, string>  $invalid  Line => what is wrong there
      * @return DebtItem[]
      */
-    private function reasonlessIgnores(string $filePath, array $lines, ?GitBlameReader $git): array
+    private function invalidIgnores(string $filePath, array $invalid, ?GitBlameReader $git): array
     {
         foreach ($this->detectors as $detector) {
             if ($detector instanceof TodoDetector && $detector->isEnabled()) {
                 return array_map(
-                    static fn (int $line) => $detector->itemAt($filePath, $line, '@debt-ignore without a reason', $git),
-                    $lines,
+                    static fn (int $line, string $problem) => $detector->itemAt($filePath, $line, $problem, $git),
+                    array_keys($invalid),
+                    $invalid,
                 );
             }
         }
