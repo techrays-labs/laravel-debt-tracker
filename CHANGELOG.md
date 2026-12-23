@@ -2,7 +2,7 @@
 
 > **Support policy:** The `v3.x` line is actively maintained. `v2.x` and earlier are end of life — no further bug fixes or security patches will be issued for them.
 
-## [3.0.0] - Unreleased
+## [3.0.0] - 2026-12-23
 
 **This release has breaking changes, and the 2.x line is now end of life.** See [UPGRADE.md](UPGRADE.md).
 
