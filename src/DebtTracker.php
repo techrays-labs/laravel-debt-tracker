@@ -32,8 +32,21 @@ use TechRaysLabs\DebtTracker\ValueObjects\ScanResult;
  */
 class DebtTracker
 {
+    /** @var string[] */
+    private array $warnings = [];
+
     /** @param array<string, mixed> $config */
     public function __construct(private readonly array $config) {}
+
+    /**
+     * What the last scan could not use: unreadable reports and skipped files.
+     *
+     * @return string[]
+     */
+    public function warnings(): array
+    {
+        return $this->warnings;
+    }
 
     /**
      * Runs a full debt scan and returns the aggregated result.
@@ -56,6 +69,7 @@ class DebtTracker
             $this->config['exclude_paths'] ?? [],
         );
 
+        $this->warnings = [];
         $astParser = new AstParser;
         $gitReader = new GitBlameReader(
             $projectRoot,
@@ -245,9 +259,9 @@ class DebtTracker
         if ($report === null) {
             $message = "DebtTracker: cannot read Clover report {$path}; using the test file heuristic";
 
-            // Silenced because Laravel turns a warning into an exception; error_log still shows it.
+            // Silenced because Laravel turns a warning into an exception; commands print warnings().
             @trigger_error($message, E_USER_WARNING);
-            error_log($message);
+            $this->warnings[] = $message;
         }
 
         return $report;

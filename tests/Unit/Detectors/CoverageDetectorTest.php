@@ -95,25 +95,30 @@ it('finds a test file nested below Unit and Feature', function () use ($fixtureD
 });
 
 /** Scans a throwaway project with one class, app/X.php, and returns the coverage items. */
-function scanWithClover(?string $cloverFiles, string $cloverPath = 'clover.xml'): array
+function scanWithClover(?string $cloverFiles, string $cloverPath = 'clover.xml', ?array &$warnings = null): array
 {
     $root = sys_get_temp_dir().'/debt-clover-'.uniqid();
-    mkdir($root.'/app', 0777, true);
-    file_put_contents($root.'/app/X.php', "<?php\nnamespace App;\nclass X {\n public function y() { return 1; }\n public function z() {}\n}\n");
 
-    if ($cloverFiles !== null) {
-        file_put_contents($root.'/clover.xml', "<coverage><project>{$cloverFiles}</project></coverage>");
+    try {
+        mkdir($root.'/app', 0777, true);
+        file_put_contents($root.'/app/X.php', "<?php\nnamespace App;\nclass X {\n public function y() { return 1; }\n public function z() {}\n}\n");
+
+        if ($cloverFiles !== null) {
+            file_put_contents($root.'/clover.xml', "<coverage><project>{$cloverFiles}</project></coverage>");
+        }
+
+        $tracker = new DebtTracker([
+            'project_root' => $root,
+            'git' => ['enabled' => false],
+            'coverage' => ['clover_path' => $cloverPath],
+        ]);
+        $result = $tracker->scan(onlyDetectors: ['coverage']);
+        $warnings = $tracker->warnings();
+
+        return array_map(fn ($i) => $i->description, $result->fileResults[0]->items ?? []);
+    } finally {
+        (new Filesystem)->deleteDirectory($root);
     }
-
-    $result = (new DebtTracker([
-        'project_root' => $root,
-        'git' => ['enabled' => false],
-        'coverage' => ['clover_path' => $cloverPath],
-    ]))->scan(onlyDetectors: ['coverage']);
-
-    (new Filesystem)->deleteDirectory($root);
-
-    return array_map(fn ($i) => $i->description, $result->fileResults[0]->items ?? []);
 }
 
 it('does not flag an executed method even without a test file', function () {
@@ -130,13 +135,11 @@ it('uses the heuristic for a file absent from the report', function () {
 });
 
 it('warns about a missing report without aborting, then uses the heuristic', function () {
-    $log = tempnam(sys_get_temp_dir(), 'log');
-    $previousLog = ini_set('error_log', $log);
-    $warnings = [];
+    $raised = [];
 
     // Behaves like Laravel's handler: an unsuppressed warning becomes an exception.
-    set_error_handler(function (int $level, string $message) use (&$warnings): bool {
-        $warnings[] = [$level, $message];
+    set_error_handler(function (int $level, string $message) use (&$raised): bool {
+        $raised[] = $level;
 
         if (error_reporting() & $level) {
             throw new ErrorException($message);
@@ -146,15 +149,13 @@ it('warns about a missing report without aborting, then uses the heuristic', fun
     });
 
     try {
-        $items = scanWithClover(null, 'nope.xml');
+        $items = scanWithClover(null, 'nope.xml', $warnings);
     } finally {
         restore_error_handler();
-        ini_set('error_log', (string) $previousLog);
     }
 
     expect($items)->toBe(['No test file found for class X'])
+        ->and($raised)->toBe([E_USER_WARNING])
         ->and($warnings)->toHaveCount(1)
-        ->and($warnings[0][0])->toBe(E_USER_WARNING)
-        ->and($warnings[0][1])->toContain('nope.xml')
-        ->and(file_get_contents($log))->toContain('nope.xml');
+        ->and($warnings[0])->toContain('nope.xml');
 });
