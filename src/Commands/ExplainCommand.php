@@ -13,7 +13,7 @@ use TechRaysLabs\DebtTracker\Ai\AiClient;
 use TechRaysLabs\DebtTracker\Ai\AiConfig;
 use TechRaysLabs\DebtTracker\Ai\FileSender;
 use TechRaysLabs\DebtTracker\Ai\SecretScanner;
-use TechRaysLabs\DebtTracker\Support\DebtResultLookup;
+use TechRaysLabs\DebtTracker\DebtTracker;
 use TechRaysLabs\DebtTracker\ValueObjects\DebtItem;
 
 /**
@@ -32,7 +32,7 @@ class ExplainCommand extends Command
 
     protected $description = 'Explain the debt at a line using your AI provider';
 
-    public function handle(DebtResultLookup $lookup, FileSender $sender, SecretScanner $scanner, Factory $http): int
+    public function handle(DebtTracker $tracker, FileSender $sender, SecretScanner $scanner, Factory $http): int
     {
         $line = (string) $this->argument('line');
 
@@ -49,26 +49,29 @@ class ExplainCommand extends Command
             // The scan reports resolved paths, so look the file up by its own.
             $relative = substr((string) realpath($root.DIRECTORY_SEPARATOR.$file), strlen($root) + 1);
 
+            // Only this file: no sibling is analysed and no dependency lookup leaves the machine.
+            $files = $tracker->scan(paths: [dirname($relative)], onlyFiles: [$relative])->fileResults;
+
             $items = array_values(array_filter(
-                $lookup->findFile($relative, $root)->items ?? [],
+                $files === [] ? [] : $files[0]->items,
                 static fn (DebtItem $item) => $item->lineNumber === (int) $line,
             ));
 
             if ($items === []) {
-                $this->info(OutputFormatter::escape("No debt item at {$relative} line {$line}."));
+                $this->info($this->printable("No debt item at {$relative} line {$line}."));
 
                 return self::SUCCESS;
             }
 
             $list = implode("\n", array_map(static fn (DebtItem $item) => "- [{$item->type}] {$item->description}", $items));
 
-            // Descriptions quote source text, and custom detectors can quote anything.
-            if ($scanner->containsSecret($relative, $list)) {
-                throw new InvalidArgumentException('Skipped, an item description looks like it holds a secret. Nothing was sent.');
+            // The path goes in the prompt too; custom detector descriptions can quote anything.
+            if ($scanner->containsSecret($relative, "{$relative}\n{$list}")) {
+                throw new InvalidArgumentException('Skipped, the path or an item description looks like it holds a secret. Nothing was sent.');
             }
 
             $count = count($items);
-            $this->line(OutputFormatter::escape(sprintf(
+            $this->line($this->printable(sprintf(
                 'This sends the source of %s and %d debt %s to %s (%s).',
                 $relative,
                 $count,
@@ -96,7 +99,7 @@ class ExplainCommand extends Command
                 "File: {$relative}\nItems at line {$line}:\n{$list}\n\nSource:\n{$source}",
             );
         } catch (InvalidArgumentException|RuntimeException $e) {
-            $this->error(OutputFormatter::escape($e->getMessage()));
+            $this->error($this->printable($e->getMessage()));
 
             return self::INVALID;
         }
@@ -106,5 +109,11 @@ class ExplainCommand extends Command
         $this->line(OutputFormatter::escape($reply));
 
         return self::SUCCESS;
+    }
+
+    /** For messages that name a path, which may hold terminal control sequences or console tags. */
+    private function printable(string $message): string
+    {
+        return OutputFormatter::escape((string) preg_replace('/[\x00-\x1F\x7F-\x{9F}]/u', '', mb_scrub($message, 'UTF-8')));
     }
 }
