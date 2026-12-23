@@ -20,7 +20,7 @@ class ClassAnalyzer
      */
     public function extractClassResults(array $allItems): array
     {
-        /** @var array<string, array{fqn: string, filePath: string, items: DebtItem[]}> $grouped */
+        /** @var array<string, array{filePath: string, items: DebtItem[]}> $grouped */
         $grouped = [];
 
         foreach ($allItems as $item) {
@@ -32,7 +32,6 @@ class ClassAnalyzer
 
             if (! isset($grouped[$key])) {
                 $grouped[$key] = [
-                    'fqn' => $item->className,
                     'filePath' => $item->filePath,
                     'items' => [],
                 ];
@@ -43,12 +42,12 @@ class ClassAnalyzer
 
         $results = [];
 
-        foreach ($grouped as $className => $data) {
+        foreach ($grouped as $fqn => $data) {
             $total = array_sum(array_map(static fn (DebtItem $i) => $i->finalScore(), $data['items']));
 
             $results[] = new ClassDebtResult(
-                className: $className,
-                fullyQualifiedName: $data['fqn'],
+                className: substr((string) strrchr('\\'.$fqn, '\\'), 1),
+                fullyQualifiedName: $fqn,
                 filePath: $data['filePath'],
                 items: $data['items'],
                 totalScore: $total,

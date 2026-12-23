@@ -84,6 +84,7 @@ class CoverageDetector implements DetectorInterface
                 continue;
             }
 
+            $fqn = $class->namespacedName?->toString();
             $testFile = $this->findTestFile($className);
 
             $ageDays = $git ? ($git->getFileAge($filePath) ?? 0) : 0;
@@ -95,7 +96,7 @@ class CoverageDetector implements DetectorInterface
                 $items[] = new DebtItem(
                     type: 'coverage',
                     filePath: $filePath,
-                    className: $className,
+                    className: $fqn,
                     methodName: null,
                     lineNumber: $class->getStartLine(),
                     description: "No test file found for class {$className}",
@@ -124,7 +125,7 @@ class CoverageDetector implements DetectorInterface
                     $items[] = new DebtItem(
                         type: 'coverage',
                         filePath: $filePath,
-                        className: $className,
+                        className: $fqn,
                         methodName: $methodName,
                         lineNumber: $method->getStartLine(),
                         description: "Public method {$className}::{$methodName}() has no test reference",

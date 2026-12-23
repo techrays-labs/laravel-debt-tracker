@@ -12,7 +12,7 @@ final class DebtItem
     /**
      * @param  string  $type  The debt category: 'todo', 'complexity', 'coverage', 'dependency', 'git_age'
      * @param  string  $filePath  Absolute path to the file containing the debt
-     * @param  string|null  $className  Class containing the debt item (if applicable)
+     * @param  string|null  $className  Fully qualified name of the class containing the debt item (if applicable)
      * @param  string|null  $methodName  Method containing the debt item (if applicable)
      * @param  int  $lineNumber  Line number where the debt was detected
      * @param  string  $description  Human-readable description of the debt
@@ -37,6 +37,14 @@ final class DebtItem
         public readonly ?string $gitAuthor,
         public readonly ?string $aiTool = null,
     ) {}
+
+    /**
+     * Returns a copy of the item placed in the given class and method.
+     */
+    public function withLocation(?string $className, ?string $methodName): self
+    {
+        return new self(...[...get_object_vars($this), 'className' => $className, 'methodName' => $methodName]);
+    }
 
     /**
      * Returns the final score after applying the age multiplier.
