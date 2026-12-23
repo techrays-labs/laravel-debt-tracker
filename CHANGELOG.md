@@ -5,6 +5,7 @@
 ## [3.0.0] - Unreleased
 
 ### Added
+- `debt:scan --format=github` prints GitHub Actions annotations (plus `::error` lines for gate failures), and `--export=sarif` writes SARIF 2.1.0 to `export.sarif_path` (default `debt.sarif`). With `--baseline`, both contain only the new items.
 - `debt:scan --since=<ref>`: scan only files changed since the merge base with a git ref, including uncommitted and untracked ones; dependencies are checked only when `composer.json` or `composer.lock` changed. No grade or density is given (agent format: `null`; JSON: grade `N/A`, density `null`), nothing is pushed to Pulse, and `ci.fail_on_grade` is ignored. `--max-score` and `--baseline` work; `--fail-on-grade`, `--generate-baseline`, an unknown ref or missing history (in CI, use `fetch-depth: 0`) exit 2.
 - Coverage from a Clover report: set `coverage.clover_path` and public methods the report shows as not executed are flagged. Files absent from the report use the test file heuristic. A report that cannot be read is reported on stderr by `debt:scan` and `debt:summary`.
 - Inline ignores: `// @debt-ignore <type>[,<type>] <reason>` on the flagged line or the line above; above a class or method it covers the whole block. Without a reason it does nothing and is reported as a todo item. Reports show the ignored count (`ignored_count` in JSON and agent formats). Dependency items come from `composer.json`, which has no comments, so they cannot be ignored.

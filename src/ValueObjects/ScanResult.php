@@ -41,6 +41,17 @@ final class ScanResult
     ) {}
 
     /**
+     * Returns the path relative to the project root; paths outside it are returned unchanged.
+     */
+    public function relativePath(string $path): string
+    {
+        $path = str_replace('\\', '/', $path);
+        $prefix = rtrim(str_replace('\\', '/', $this->projectPath), '/').'/';
+
+        return str_starts_with($path, $prefix) ? substr($path, strlen($prefix)) : $path;
+    }
+
+    /**
      * Returns the N files with the highest total debt score.
      *
      * @return FileDebtResult[]
