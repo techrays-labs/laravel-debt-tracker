@@ -51,3 +51,18 @@ it('ranks grades in ascending severity', function () {
 it('throws on an unknown grade in rank', function () {
     (new GradeResolver)->rank('Z');
 })->throws(InvalidArgumentException::class);
+
+it('falls back to the default bound for a grade missing from the thresholds', function () {
+    $resolver = new GradeResolver(['A' => 5]);
+
+    expect($resolver->resolve(5.0))->toBe('A')
+        ->and($resolver->resolve(7.0))->toBe('B')
+        ->and($resolver->resolve(100.0))->toBe('D');
+});
+
+it('checks grades from A to D whatever the order or extra keys of the thresholds', function () {
+    $resolver = new GradeResolver(['D' => 100, 'E' => 200, 'a' => 500, 'A' => 10]);
+
+    expect($resolver->resolve(5.0))->toBe('A')
+        ->and($resolver->resolve(150.0))->toBe('F');
+});

@@ -9,18 +9,21 @@ namespace TechRaysLabs\DebtTracker\Scoring;
  */
 class GradeResolver
 {
+    private const DEFAULTS = ['A' => 10, 'B' => 30, 'C' => 60, 'D' => 100];
+
     /**
-     * @param  array<string, int|float>  $thresholds  Inclusive upper bound per grade, best grade first
+     * @param  array<string, int|float>  $thresholds  Inclusive upper bound per grade; a missing grade keeps its default
      */
-    public function __construct(private readonly array $thresholds = ['A' => 10, 'B' => 30, 'C' => 60, 'D' => 100]) {}
+    public function __construct(private readonly array $thresholds = self::DEFAULTS) {}
 
     /**
      * Returns the letter grade for a debt density (points per 1,000 lines).
      */
     public function resolve(float $density): string
     {
-        foreach ($this->thresholds as $grade => $max) {
-            if ($density <= $max) {
+        // Fixed order: a user's array may be partial, reordered or hold unknown keys.
+        foreach (self::DEFAULTS as $grade => $default) {
+            if ($density <= ($this->thresholds[$grade] ?? $default)) {
                 return $grade;
             }
         }

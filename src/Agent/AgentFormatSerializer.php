@@ -38,7 +38,7 @@ final class AgentFormatSerializer
             'schema_version' => self::SCHEMA_VERSION,
             'grade' => $result->grade,
             'total_score' => $result->totalScore,
-            'density' => round($result->density, 1),
+            'density' => $result->density,
             'estimated_hours' => round($result->estimatedHours, 1),
             'file_count' => count($result->fileResults),
             'item_count' => $result->totalItems(),

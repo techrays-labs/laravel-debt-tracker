@@ -155,7 +155,7 @@ class DebtTracker
         $byCategory = $scoreCalc->byCategory($allItems);
         // Dependency points do not grow with the code, so they stay out of the density.
         $codeScore = $totalScore - ($byCategory['dependency'] ?? 0);
-        $density = $scannedLines > 0 ? $codeScore / $scannedLines * 1000 : 0.0;
+        $density = $scannedLines > 0 ? round($codeScore * 1000 / $scannedLines, 1) : 0.0;
         $grade = $gradeResolver->resolve($density);
         $hoursPerPoint = $this->config['cost']['hours_per_point'] ?? 0.25;
         $hours = $estimator->estimate($totalScore, $hoursPerPoint);

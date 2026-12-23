@@ -35,7 +35,7 @@ class DebtPulseIngestor
         Pulse::set('debt_summary', 'project', json_encode([
             'grade' => $result->grade,
             'score' => $result->totalScore,
-            'density' => round($result->density, 1),
+            'density' => $result->density,
             'hours' => $result->estimatedHours,
             'items' => $result->totalItems(),
             'byCategory' => $result->byCategory,
