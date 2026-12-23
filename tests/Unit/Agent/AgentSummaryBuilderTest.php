@@ -70,3 +70,9 @@ it('falls back to the raw type label for an unknown detector type', function () 
 
     expect($summary)->toContain('This mystery_type in ');
 });
+
+it('keeps the whole name of a class without a namespace', function () {
+    $item = new DebtItem('complexity', '/p/app/Order.php', 'Order', null, 1, 'x', 5, 1.0, 'fresh', 0, null);
+
+    expect((new AgentSummaryBuilder)->describe($item))->toContain('in Order ');
+});

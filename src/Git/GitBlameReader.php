@@ -101,23 +101,6 @@ class GitBlameReader
     }
 
     /**
-     * Returns the sha of the last commit touching the file, or null when it is
-     * untracked or git is unavailable.
-     */
-    public function getFileCommit(string $absolutePath): ?string
-    {
-        if (! $this->isGitAvailable() || ! $this->isFileTracked($absolutePath)) {
-            return null;
-        }
-
-        [$exitCode, $stdout] = $this->runCommand([
-            'git', 'log', '-1', '--format=%H', '--', $this->toRelative($absolutePath),
-        ]);
-
-        return $exitCode === 0 && trim($stdout) !== '' ? trim($stdout) : null;
-    }
-
-    /**
      * Returns the age in days of the most recent commit touching this file.
      */
     public function getFileAge(string $absolutePath): ?int

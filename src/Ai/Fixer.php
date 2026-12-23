@@ -109,12 +109,13 @@ class Fixer
             }
         }
 
-        $had = array_count_values($this->elisions($old));
+        if ($this->addsComment($old, $new, static fn (string $comment) => preg_match(self::ELLIPSIS, $comment) === 1 && preg_match(self::LEFT_OUT, $comment) === 1)) {
+            throw new RuntimeException('AI reply left code out behind a comment.');
+        }
 
-        foreach (array_count_values($this->elisions($new)) as $comment => $count) {
-            if ($count > ($had[$comment] ?? 0)) {
-                throw new RuntimeException('AI reply left code out behind a comment.');
-            }
+        // An ignore comment hides the item instead of fixing it.
+        if ($this->addsComment($old, $new, static fn (string $comment) => str_contains($comment, '@debt-ignore'))) {
+            throw new RuntimeException('AI reply adds a @debt-ignore comment.');
         }
     }
 
@@ -155,16 +156,30 @@ class Fixer
         return $names;
     }
 
-    /** @return string[] comments saying that code was left out */
-    private function elisions(string $code): array
+    /**
+     * Whether the new code holds a matching comment more often than the old one.
+     *
+     * @param  callable(string): bool  $matches
+     */
+    private function addsComment(string $old, string $new, callable $matches): bool
     {
-        $comments = array_filter(PhpToken::tokenize($code), static fn (PhpToken $token) => $token->is([T_COMMENT, T_DOC_COMMENT]));
-
-        return array_values(array_filter(
+        $comments = static fn (string $code) => array_count_values(array_filter(
             // Re-indenting a comment does not make it new.
-            array_map(static fn (PhpToken $token) => (string) preg_replace('/\s+/', ' ', trim($token->text)), $comments),
-            static fn (string $comment) => preg_match(self::ELLIPSIS, $comment) === 1 && preg_match(self::LEFT_OUT, $comment) === 1,
+            array_map(
+                static fn (PhpToken $token) => (string) preg_replace('/\s+/', ' ', trim($token->text)),
+                array_filter(PhpToken::tokenize($code), static fn (PhpToken $token) => $token->is([T_COMMENT, T_DOC_COMMENT])),
+            ),
+            $matches,
         ));
+        $had = $comments($old);
+
+        foreach ($comments($new) as $comment => $count) {
+            if ($count > ($had[$comment] ?? 0)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

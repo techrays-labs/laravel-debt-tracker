@@ -312,3 +312,34 @@ it('returns the AGT-4 error shape and exit 2 for a bad baseline in agent format'
 
     expect($exit)->toBe(2)->and($payload['error']['code'])->toBe('INVALID_OPTION');
 });
+
+it('exits 2 with EXPORT_FAILED when a report cannot be written', function (string $format, string $expected) {
+    config(['debt-tracker.export.sarif_path' => tempProject([]).'/missing/debt.sarif']);
+
+    $code = Artisan::call('debt:scan', ['--export' => 'sarif', '--format' => $format, '--only' => 'todos']);
+    $output = Artisan::output();
+
+    expect($code)->toBe(2)->and($output)->toContain($expected);
+
+    if ($format === 'agent') {
+        expect(json_decode($output, true)['error']['code'] ?? null)->toBe('EXPORT_FAILED');
+    }
+})->with([['full', 'debt.sarif'], ['agent', 'EXPORT_FAILED'], ['github', '::error']]);
+
+it('encodes truncated multibyte and non-UTF-8 descriptions', function () {
+    $root = tempProject([
+        'app/A.php' => "<?php\n// TODO: ".str_repeat('a', 199)."é\n// TODO: caf\xE9\n",
+        'baseline.json' => json_encode(['version' => 2, 'items' => []]),
+    ]);
+    $this->app->setBasePath($root);
+    config(['debt-tracker.scan_paths' => ['app'], 'debt-tracker.export.json_path' => "{$root}/report.json"]);
+
+    $code = Artisan::call('debt:scan', ['--format' => 'agent', '--export' => 'json', '--only' => 'todos', '--baseline' => "{$root}/baseline.json"]);
+    $agent = json_decode(Artisan::output(), true);
+    $items = json_decode((string) file_get_contents("{$root}/report.json"), true)['items'];
+
+    expect($code)->toBe(1)
+        ->and($agent['item_count'])->toBe(2)
+        ->and($items[0]['description'])->toBe('TODO: '.str_repeat('a', 199))
+        ->and($items[1]['description'])->toBe("TODO: caf\u{FFFD}");
+});

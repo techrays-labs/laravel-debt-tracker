@@ -18,7 +18,7 @@
    ```
 
 4. **Replace `--format=compact`.** It is removed, and `debt:scan` / `debt:summary` now exit `2` on any unknown `--format` value.
-5. **Check your gate.** The grade now comes from score per 1,000 lines (A up to 10, B up to 30, C up to 60, D up to 100, then F), not the total score, so your grade may change. Tune it with the `grades` config key. `--max-score` is unchanged.
+5. **Check your gate.** The grade now comes from score per 1,000 lines (A up to 10, B up to 30, C up to 60, D up to 100, then F), not the total score, so your grade may change. Tune it with the `grades` config key. `--max-score` is unchanged. Dependency points no longer count towards the grade, so `--fail-on-grade` ignores them and `--only=dependencies` grades A. The exit codes `debt:summary` returns without a gate (0 for A/B, 1 for C, 2 for D/F) follow the new grade.
 
 Also changed:
 

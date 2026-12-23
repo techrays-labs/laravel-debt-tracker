@@ -52,6 +52,6 @@ final class AgentSummaryBuilder
 
     private function shortClassName(string $fqn): string
     {
-        return substr($fqn, ((int) strrpos($fqn, '\\')) + 1);
+        return substr((string) strrchr('\\'.$fqn, '\\'), 1);
     }
 }

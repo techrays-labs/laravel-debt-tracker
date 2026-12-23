@@ -178,31 +178,35 @@ class ScanCommand extends Command
             ? array_map('trim', explode(',', (string) $this->option('export')))
             : [];
 
-        if (in_array('markdown', $exportFormats, true)) {
-            $exportPath = config('debt-tracker.export.path', base_path('DEBT_REPORT.md'));
-            $markdownReporter->writeToFile($result, $exportPath);
+        try {
+            if (in_array('markdown', $exportFormats, true)) {
+                $exportPath = config('debt-tracker.export.path', base_path('DEBT_REPORT.md'));
+                $markdownReporter->writeToFile($result, $exportPath);
 
-            if (! $isMachine) {
-                note("Markdown report saved to: {$exportPath}");
+                if (! $isMachine) {
+                    note("Markdown report saved to: {$exportPath}");
+                }
             }
-        }
 
-        if (in_array('json', $exportFormats, true)) {
-            $jsonPath = config('debt-tracker.export.json_path', base_path('DEBT_REPORT.json'));
-            $jsonReporter->writeToFile($result, $jsonPath);
+            if (in_array('json', $exportFormats, true)) {
+                $jsonPath = config('debt-tracker.export.json_path', base_path('DEBT_REPORT.json'));
+                $jsonReporter->writeToFile($result, $jsonPath);
 
-            if (! $isMachine) {
-                note("JSON report saved to: {$jsonPath}");
+                if (! $isMachine) {
+                    note("JSON report saved to: {$jsonPath}");
+                }
             }
-        }
 
-        if (in_array('sarif', $exportFormats, true)) {
-            $sarifPath = config('debt-tracker.export.sarif_path', base_path('debt.sarif'));
-            $sarifReporter->writeToFile($result, $sarifPath, $newItems);
+            if (in_array('sarif', $exportFormats, true)) {
+                $sarifPath = config('debt-tracker.export.sarif_path', base_path('debt.sarif'));
+                $sarifReporter->writeToFile($result, $sarifPath, $newItems);
 
-            if (! $isMachine) {
-                note("SARIF report saved to: {$sarifPath}");
+                if (! $isMachine) {
+                    note("SARIF report saved to: {$sarifPath}");
+                }
             }
+        } catch (\Throwable $e) {
+            return $fail('EXPORT_FAILED', $e->getMessage());
         }
 
         if (! $isMachine) {

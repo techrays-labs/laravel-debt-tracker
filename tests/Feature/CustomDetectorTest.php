@@ -167,3 +167,24 @@ it('exits 2 for an unusable custom detector', function (string $command, string 
         ->expectsOutputToContain($format === 'agent' ? '"code":"SCAN_FAILED"' : 'Cannot create custom detector')
         ->assertExitCode(2);
 })->with(['debt:scan', 'debt:summary'])->with(['full', 'agent']);
+
+class StringsDetector extends NoDumpDetector
+{
+    public function getName(): string
+    {
+        return 'strings';
+    }
+
+    public function detect(string $filePath, array $context = []): array
+    {
+        return ['not an item'];
+    }
+}
+
+it('names a detector that returns something else than items and keeps scanning', function () {
+    $tracker = customTracker(DUMP_SOURCE, ['custom_detectors' => [StringsDetector::class, NoDumpDetector::class]]);
+
+    expect(scannedItems($tracker, 'strings', 'no_dumps'))->toBe(['dump:7:dd() left in'])
+        ->and($tracker->warnings())->toHaveCount(1)
+        ->and($tracker->warnings()[0])->toStartWith('Detector strings failed on app/A.php:');
+});

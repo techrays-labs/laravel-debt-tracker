@@ -303,3 +303,9 @@ it('lists the items as they are sent', function () {
     expect($fixer->itemList([reportItem('todo', 'a.php', 2, 'TODO: x'), reportItem('security', 'a.php', 3, 'eval')]))
         ->toBe("- [todo] line 2: TODO: x\n- [security] line 3: eval");
 });
+
+it('rejects a reply that adds a @debt-ignore comment', function () {
+    expect(fn () => propose("<?php\n// TODO x\n\$a = 1;\n", "<?php\n// @debt-ignore todo later\n// TODO x\n\$a = 1;\n"))
+        ->toThrow(RuntimeException::class, '@debt-ignore')
+        ->and(propose("<?php\n// @debt-ignore todo later\n\$a = 1;\n", "<?php\n// @debt-ignore todo later\n\$a = 2;\n"))->not->toBeNull();
+});

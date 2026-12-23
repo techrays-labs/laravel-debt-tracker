@@ -30,6 +30,14 @@
 - Custom detectors: list classes implementing `DetectorInterface` under `custom_detectors`. They are resolved from the container and work with `--only`, reports, baseline and MCP; a class that cannot be used fails the scan with its name (`debt:scan` and `debt:summary` exit 2). A detector that throws is named once on stderr and the scan continues. `@debt-ignore` accepts a custom detector's name or item type (make them equal, or a lone item type is reported as unknown in files where the detector found nothing).
 
 ### Fixed
+- A report that cannot be written by `debt:scan --export` now exits 2 (agent format: error code `EXPORT_FAILED`) instead of exiting 1 with exception text.
+- A multibyte character at the end of a long TODO, or a source file that is not UTF-8, no longer breaks the JSON export or the agent format.
+- Line breaks in file names and detector error messages are replaced by spaces in warnings, so they cannot start a line such as a GitHub workflow command.
+- A custom detector that returns something other than debt items is named on stderr like one that throws, and the scan continues.
+- `--path`, `debt:show-file`, the MCP tools and `debt:explain` no longer report private methods as unused when a trait outside the given path uses them.
+- The `debt_scan` and `debt_show_file` MCP tools reject paths outside the project root.
+- The agent format summary no longer drops the first letter of a class without a namespace.
+- `debt:fix` skips a reply that adds a `@debt-ignore` comment.
 - An unreadable or unparsable PHP file no longer aborts the scan: it is skipped and named on stderr by `debt:scan` and `debt:summary`.
 - A line in a class or method docblock (for example a TODO) is now attributed to that class or method.
 - Anonymous classes are no longer combined into a single `Anonymous` class row.

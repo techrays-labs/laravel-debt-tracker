@@ -95,3 +95,14 @@ it('gateCheck reports the breached threshold name', function () {
         ->and($result['breached'])->toBe(['grade'])
         ->and($result)->toHaveKeys(['grade', 'total_score', 'density']);
 });
+
+it('rejects paths outside the project without saying whether they exist', function (string $method, string $path) {
+    $outside = tempProject(['project/app/A.php' => "<?php\n", 'secret/S.php' => "<?php\n// TODO secret\n"]);
+    config(['debt-tracker.project_root' => "{$outside}/project"]);
+    $tracker = new DebtTracker(['project_root' => "{$outside}/project", 'git' => ['enabled' => false]]);
+    $tools = new AgentTools($tracker, new AgentFormatSerializer(new AgentSummaryBuilder), new DebtResultLookup($tracker), new DebtGate(new GradeResolver));
+
+    expect(fn () => $tools->{$method}($path))
+        ->toThrow(InvalidArgumentException::class, "Path not found in the project: {$path}")
+        ->and(fn () => $tools->{$method}($path))->not->toThrow(InvalidArgumentException::class, $outside);
+})->with(['scan', 'showFile'])->with(['../secret', '../secret/S.php', '../nope', 'app/../../secret/S.php']);
