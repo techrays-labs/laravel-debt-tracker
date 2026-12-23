@@ -93,5 +93,5 @@ it('gateCheck reports the breached threshold name', function () {
 
     expect($result['passed'])->toBeFalse()
         ->and($result['breached'])->toBe(['grade'])
-        ->and($result)->toHaveKeys(['grade', 'total_score']);
+        ->and($result)->toHaveKeys(['grade', 'total_score', 'density']);
 });

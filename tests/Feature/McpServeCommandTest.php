@@ -54,7 +54,7 @@ it('calls debt_gate_check and gets back passed/breached/grade/total_score', func
     $client->disconnect();
 
     expect($result->isError)->toBeFalse()
-        ->and($result->structuredContent)->toHaveKeys(['passed', 'breached', 'grade', 'total_score'])
+        ->and($result->structuredContent)->toHaveKeys(['passed', 'breached', 'grade', 'total_score', 'density'])
         ->and($result->structuredContent['passed'])->toBeTrue();
 });
 

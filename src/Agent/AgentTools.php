@@ -80,7 +80,7 @@ final class AgentTools
     /**
      * Checks whether the project passes the configured CI debt gate.
      *
-     * @return array{passed: bool, breached: string[], grade: string, total_score: int}
+     * @return array{passed: bool, breached: string[], grade: string, total_score: int, density: float}
      */
     public function gateCheck(?string $failOnGrade = null, ?int $maxScore = null): array
     {
@@ -98,6 +98,7 @@ final class AgentTools
             ])),
             'grade' => $result->grade,
             'total_score' => $result->totalScore,
+            'density' => $result->density,
         ];
     }
 }

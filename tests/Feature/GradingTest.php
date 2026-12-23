@@ -34,7 +34,7 @@ it('computes density from non-dependency score per 1,000 physical lines', functi
 
     expect($result->scannedLines)->toBe(100)
         ->and($result->totalScore)->toBeGreaterThan(0)
-        ->and($result->density)->toBe($result->totalScore / 100 * 1000);
+        ->and($result->density)->toBe(round($result->totalScore * 1000 / 100, 1));
 });
 
 it('leaves dependency points in the score but out of the grade', function () {
@@ -75,7 +75,7 @@ it('grades with the configured thresholds', function () {
 });
 
 it('reports density in every output', function () {
-    $result = new ScanResult([], [], 31, 'B', 1.0, [], new DateTimeImmutable, '/tmp', density: 12.44);
+    $result = new ScanResult([], [], 31, 'B', 1.0, [], new DateTimeImmutable, '/tmp', density: 12.4);
     $agent = (new AgentFormatSerializer(new AgentSummaryBuilder))->serialize($result);
     $terminal = new BufferedOutput;
     (new TerminalReporter($terminal))->render($result);
@@ -91,4 +91,16 @@ it('reports density on the summary line', function () {
     Artisan::call('debt:summary');
 
     expect(Artisan::output())->toContain('pts/1k lines');
+});
+
+it('grades the same one-decimal density that is shown', function () {
+    $todos = "<?php\n".str_repeat("// TODO x\n", 4);
+    $score = gradingScan(['app/Todo.php' => $todos], ['todos'])->totalScore;
+
+    // One line short of score * 100 gives a density just above 10, shown as 10.0.
+    $result = gradingScan(['app/Todo.php' => $todos.str_repeat("\n", $score * 100 - 1 - 5)], ['todos']);
+
+    expect($result->scannedLines)->toBe($score * 100 - 1)
+        ->and($result->density)->toBe(10.0)
+        ->and($result->grade)->toBe('A');
 });
