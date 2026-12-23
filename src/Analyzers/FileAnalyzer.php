@@ -24,6 +24,7 @@ class FileAnalyzer
         private readonly ScoreCalculator $scoreCalculator,
         private readonly string $projectRoot = '',
         private readonly bool $useGit = true,
+        private readonly ?TraitUsageIndex $traitUsage = null,
     ) {}
 
     /**
@@ -37,6 +38,7 @@ class FileAnalyzer
             'ast' => $ast,
             'astParser' => $this->astParser,
             'git' => $this->useGit ? $this->gitReader : null,
+            'traitUsage' => $this->traitUsage,
         ];
 
         $allItems = [];

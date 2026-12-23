@@ -9,6 +9,7 @@ use Symfony\Component\Finder\Finder;
 use TechRaysLabs\DebtTracker\Analyzers\AstParser;
 use TechRaysLabs\DebtTracker\Analyzers\ClassAnalyzer;
 use TechRaysLabs\DebtTracker\Analyzers\FileAnalyzer;
+use TechRaysLabs\DebtTracker\Analyzers\TraitUsageIndex;
 use TechRaysLabs\DebtTracker\Detectors\ComplexityDetector;
 use TechRaysLabs\DebtTracker\Detectors\Contracts\DetectorInterface;
 use TechRaysLabs\DebtTracker\Detectors\CoverageDetector;
@@ -67,6 +68,8 @@ class DebtTracker
 
         $detectors = $this->buildDetectors($onlyDetectors, $projectRoot);
 
+        $phpFiles = $this->collectFiles($projectRoot, $scanPaths, $exclude);
+
         $fileAnalyzer = new FileAnalyzer(
             detectors: $detectors,
             astParser: $astParser,
@@ -74,10 +77,10 @@ class DebtTracker
             scoreCalculator: $scoreCalc,
             projectRoot: $projectRoot,
             useGit: (bool) ($this->config['git']['enabled'] ?? true),
+            traitUsage: new TraitUsageIndex($phpFiles, $astParser),
         );
 
         // Scan PHP files
-        $phpFiles = $this->collectFiles($projectRoot, $scanPaths, $exclude);
         $fileResults = [];
 
         $totalFiles = count($phpFiles);

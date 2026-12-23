@@ -51,3 +51,13 @@ it('does not accumulate memory across many distinct files (no unbounded per-scan
     // behavior and comfortably above normal fluctuation.
     expect($growth)->toBeLessThan(2 * 1024 * 1024);
 });
+
+it('resolves names, and keeps the AST when a name cannot be resolved', function () {
+    $path = tempnam(sys_get_temp_dir(), 'ast');
+    file_put_contents($path, '<?php namespace App; use X\Foo; use Y\Foo; class A {}');
+
+    $ast = (new AstParser)->parse($path);
+    unlink($path);
+
+    expect((new AstParser)->getClasses($ast)[0]->namespacedName->toString())->toBe('App\A');
+});

@@ -7,13 +7,14 @@ namespace TechRaysLabs\DebtTracker\Detectors;
 use PhpParser\Node;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\NodeFinder;
+use TechRaysLabs\DebtTracker\Analyzers\TraitUsageIndex;
 use TechRaysLabs\DebtTracker\Detectors\Contracts\DetectorInterface;
 use TechRaysLabs\DebtTracker\Git\GitBlameReader;
 use TechRaysLabs\DebtTracker\ValueObjects\DebtItem;
 
 /**
  * Detects unused private methods, properties, and constants within PHP classes.
- * Scope is limited to within-class references only — no cross-file analysis.
+ * References come from the class itself and the scanned traits it uses.
  */
 class DeadCodeDetector implements DetectorInterface
 {
@@ -68,6 +69,8 @@ class DeadCodeDetector implements DetectorInterface
 
         /** @var GitBlameReader|null $git */
         $git = $context['git'] ?? null;
+        /** @var TraitUsageIndex|null $traitUsage */
+        $traitUsage = $context['traitUsage'] ?? null;
         $finder = new NodeFinder;
         $items = [];
 
@@ -75,7 +78,7 @@ class DeadCodeDetector implements DetectorInterface
         $classes = $finder->findInstanceOf($ast, Class_::class);
 
         foreach ($classes as $class) {
-            array_push($items, ...$this->analyzeClass($class, $filePath, $git, $finder));
+            array_push($items, ...$this->analyzeClass($class, $filePath, $git, $traitUsage));
         }
 
         return $items;
@@ -84,49 +87,19 @@ class DeadCodeDetector implements DetectorInterface
     /**
      * @return DebtItem[]
      */
-    private function analyzeClass(Class_ $class, string $filePath, ?GitBlameReader $git, NodeFinder $finder): array
+    private function analyzeClass(Class_ $class, string $filePath, ?GitBlameReader $git, ?TraitUsageIndex $traitUsage): array
     {
         $items = [];
         $skipMethods = array_merge(self::MAGIC_METHODS, self::LIFECYCLE_METHODS, $this->ignoreMethods);
 
-        // Collect all internal method call sites within this class
-        $calledMethods = [];
+        // References made by this class, plus those made by the traits it uses
+        $used = TraitUsageIndex::references($class);
 
-        foreach ($finder->findInstanceOf($class, Node\Expr\MethodCall::class) as $call) {
-            if ($call->name instanceof Node\Identifier) {
-                $calledMethods[] = $call->name->name;
-            }
+        if ($traitUsage !== null) {
+            $used = array_merge_recursive($used, $traitUsage->usedBy($class));
         }
 
-        foreach ($finder->findInstanceOf($class, Node\Expr\StaticCall::class) as $call) {
-            if ($call->name instanceof Node\Identifier) {
-                $calledMethods[] = $call->name->name;
-            }
-        }
-
-        // Collect all property fetch sites within this class
-        $fetchedProperties = [];
-
-        foreach ($finder->findInstanceOf($class, Node\Expr\PropertyFetch::class) as $fetch) {
-            if ($fetch->name instanceof Node\Identifier) {
-                $fetchedProperties[] = $fetch->name->name;
-            }
-        }
-
-        foreach ($finder->findInstanceOf($class, Node\Expr\StaticPropertyFetch::class) as $fetch) {
-            if ($fetch->name instanceof Node\Identifier) {
-                $fetchedProperties[] = $fetch->name->name;
-            }
-        }
-
-        // Collect all constant fetch sites within this class
-        $fetchedConstants = [];
-
-        foreach ($finder->findInstanceOf($class, Node\Expr\ClassConstFetch::class) as $fetch) {
-            if ($fetch->name instanceof Node\Identifier) {
-                $fetchedConstants[] = $fetch->name->name;
-            }
-        }
+        ['methods' => $calledMethods, 'properties' => $fetchedProperties, 'constants' => $fetchedConstants] = $used;
 
         // Promoted property names always count as used
         $promotedNames = $this->collectPromotedPropertyNames($class);

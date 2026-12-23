@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace TechRaysLabs\DebtTracker\Analyzers;
 
+use PhpParser\ErrorHandler\Collecting;
 use PhpParser\Node;
 use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\NodeFinder;
+use PhpParser\NodeTraverser;
+use PhpParser\NodeVisitor\NameResolver;
 use PhpParser\Parser;
 use PhpParser\ParserFactory;
 
@@ -27,7 +30,7 @@ class AstParser
     }
 
     /**
-     * Parses a file and returns its AST.
+     * Parses a file and returns its AST, with names resolved to fully qualified ones.
      *
      * Each file is parsed exactly once per scan — FileAnalyzer parses it and
      * passes the resulting AST to every detector via $context, so nothing
@@ -50,7 +53,17 @@ class AstParser
                 return null;
             }
 
-            return $this->parser->parse($source);
+            $ast = $this->parser->parse($source);
+
+            if ($ast === null) {
+                return null;
+            }
+
+            // Collecting: a clashing import must not cost us the whole file.
+            // The resolver edits the nodes in place.
+            (new NodeTraverser(new NameResolver(new Collecting)))->traverse($ast);
+
+            return $ast;
         } catch (\Throwable) {
             trigger_error("DebtTracker: cannot parse {$filePath}", E_USER_WARNING);
 
