@@ -177,7 +177,7 @@ it('generates a baseline file and exits 0', function () {
         ->assertExitCode(0);
 
     $data = json_decode((string) file_get_contents($file), true);
-    expect($data['version'])->toBe(1)->and($data['items'])->not->toBeEmpty();
+    expect($data['version'])->toBe(2)->and($data['items'])->not->toBeEmpty();
     foreach ($data['items'] as $item) {
         expect(str_starts_with($item['file'], '/'))->toBeFalse();
     }
@@ -240,13 +240,15 @@ it('exits 2 for a missing baseline file', function () {
         ->assertExitCode(2);
 });
 
-it('exits 2 for an unsupported baseline version', function () {
+it('exits 2 for a version 1 baseline and says how to regenerate it', function () {
     scanFixtures();
     $file = baselineTmp();
-    file_put_contents($file, json_encode(['version' => 2, 'items' => []]));
+    file_put_contents($file, json_encode(['version' => 1, 'items' => []]));
 
-    $this->artisan('debt:scan', ['--baseline' => $file])
-        ->assertExitCode(2);
+    $exit = Artisan::call('debt:scan', ['--baseline' => $file]);
+
+    expect($exit)->toBe(2)
+        ->and(Artisan::output())->toContain('--generate-baseline');
 
     @unlink($file);
 });

@@ -78,7 +78,7 @@ it('treats an identity missing from the baseline as new', function () {
     expect((new BaselineFilter)->newItems($scan, ['todo|app/A.php||' => 1]))->toHaveCount(1);
 });
 
-it('writes sorted entries with version 1', function () {
+it('writes sorted entries with version 2', function () {
     $path = sys_get_temp_dir().'/'.uniqid('baseline_').'.json';
     $scan = baselineScan([
         baselineItem('/proj/app/B.php', 'B', 'run'),
@@ -95,7 +95,7 @@ it('writes sorted entries with version 1', function () {
     }
 
     expect($total)->toBe(4)
-        ->and($data['version'])->toBe(1)
+        ->and($data['version'])->toBe(2)
         ->and($data['items'])->toBe([
             ['type' => 'complexity', 'file' => 'app/A.php', 'class' => null, 'method' => null, 'count' => 1],
             ['type' => 'todo', 'file' => 'app/A.php', 'class' => null, 'method' => null, 'count' => 2],
@@ -132,4 +132,15 @@ it('throws for invalid json, missing items or an unsupported version', function 
     } finally {
         @unlink($path);
     }
-})->with(['empty' => [''], 'invalid json' => ['{nope'], 'version 2' => ['{"version":2,"items":[]}'], 'no items' => ['{"version":1}']]);
+})->with(['empty' => [''], 'invalid json' => ['{nope'], 'version 3' => ['{"version":3,"items":[]}'], 'no items' => ['{"version":1}']]);
+
+it('tells the user to regenerate a version 1 baseline', function () {
+    $path = sys_get_temp_dir().'/'.uniqid('baseline_').'.json';
+    file_put_contents($path, '{"version":1,"items":[]}');
+
+    try {
+        expect(fn () => (new BaselineFilter)->load($path))->toThrow(InvalidArgumentException::class, '--generate-baseline');
+    } finally {
+        @unlink($path);
+    }
+});

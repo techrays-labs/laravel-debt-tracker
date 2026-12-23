@@ -404,7 +404,8 @@ php artisan debt:scan --baseline            # exit 1 on any item not in the base
 Items are matched by type, file, class and method (not line number), so edits
 above existing debt do not trip the gate; fixing debt never does. Pass a path
 (`--baseline=ci/debt.json`) to use another file. Regenerate the baseline after
-moving or renaming files. A missing or invalid baseline exits `2`. With
+moving or renaming files. A missing or invalid baseline exits `2`, as does a
+baseline written by 2.x (regenerate it with `--generate-baseline`). With
 `--format=agent` the JSON gains a `new_items` list. `--fail-on-grade` /
 `--max-score` still apply alongside `--baseline`.
 
