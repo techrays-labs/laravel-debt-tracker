@@ -33,7 +33,10 @@ class GitBlameReader
     /** @var array<int, array{sha: string, author: ?string, time: ?int}> */
     private array $blamedLines = [];
 
-    /** @var array<string, bool> absolute path => tracked */
+    /** @var array<string, int>|false|null project-relative paths git tracks, as keys; false when git cannot list them, null before asking */
+    private array|false|null $trackedFiles = null;
+
+    /** @var array<string, bool> absolute path => tracked, for paths the list cannot answer */
     private array $tracked = [];
 
     /** @var array<string, array{sha: string, time: int}|null> absolute path => its last commit */
@@ -64,9 +67,21 @@ class GitBlameReader
      */
     public function isFileTracked(string $absolutePath): bool
     {
-        return $this->tracked[$absolutePath] ??= $this->runCommand([
-            'git', 'ls-files', '--error-unmatch', $this->toRelative($absolutePath),
-        ])[0] === 0;
+        $relative = $this->toRelative($absolutePath);
+        $listed = str_replace(DIRECTORY_SEPARATOR, '/', $relative);
+
+        if ($relative !== $absolutePath && ($files = $this->trackedFiles()) !== false) {
+            if (isset($files[$listed])) {
+                return true;
+            }
+
+            // Git may spell an unusual name differently (Unicode normalisation), so only a plain one is surely untracked.
+            if (preg_match('~^[\w./ -]+$~D', $listed)) {
+                return false;
+            }
+        }
+
+        return $this->tracked[$absolutePath] ??= $this->runCommand(['git', 'ls-files', '--error-unmatch', $relative])[0] === 0;
     }
 
     /**
@@ -250,6 +265,17 @@ class GitBlameReader
         }
 
         return $absolutePath;
+    }
+
+    /** @return array<string, int>|false */
+    private function trackedFiles(): array|false
+    {
+        if ($this->trackedFiles === null) {
+            [$exitCode, $stdout] = $this->runCommand(['git', 'ls-files', '-z']);
+            $this->trackedFiles = $exitCode === 0 ? array_flip(explode("\0", $stdout)) : false;
+        }
+
+        return $this->trackedFiles;
     }
 
     private function absolute(string $path, string $base): string

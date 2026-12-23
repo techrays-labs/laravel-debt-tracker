@@ -132,7 +132,7 @@ function makeFakeAiReader(string $blameOutput, string $trailerOutput, ?array $ai
                 return [0, $this->trailerOutput];
             }
 
-            return [0, '']; // rev-parse / ls-files
+            return [0, "File.php\0"]; // rev-parse / ls-files
         }
     };
 }
@@ -239,7 +239,7 @@ function makeCountingReader(bool $tracked = true): GitBlameReader
                     : [0, "Claude <noreply@anthropic.com>\n"];
             }
 
-            return [$args[1] === 'ls-files' && ! $this->tracked ? 1 : 0, ''];
+            return [0, $args[1] === 'ls-files' && $this->tracked ? "File.php\0A.php\0B.php\0" : ''];
         }
     };
 }
@@ -306,3 +306,40 @@ it('changes the blame settings hash with the mailmap', function () {
     file_put_contents("{$root}/.mailmap", "New <tester@example.test>\n");
     expect((new GitBlameReader($root))->blameSettings())->not->toBe($before);
 });
+
+it('lists tracked files once however many files are asked for', function () {
+    $reader = makeCountingReader();
+
+    foreach (['File', 'A', 'B', 'Untracked', 'Other Untracked'] as $name) {
+        expect($reader->isFileTracked("/tmp/project/{$name}.php"))->toBe(! str_contains($name, 'Untracked'));
+    }
+
+    expect($reader->calls)->toBe(['ls-files' => 1]);
+});
+
+it('asks git itself about a path outside the project root', function () {
+    $reader = makeCountingReader();
+    $reader->isFileTracked('/tmp/project/File.php');
+    $reader->isFileTracked('/tmp/elsewhere/File.php');
+    $reader->isFileTracked('/tmp/elsewhere/File.php');
+
+    expect($reader->calls)->toBe(['ls-files' => 2]);
+});
+
+it('knows tracked files with unusual names, in a repository or a subfolder of one', function (string $project) {
+    $names = ['Plain.php', 'With Space.php', "Quote'\"s.php", 'Ünïcode.php', "De\u{0301}composed.php", 'br[a]cket.php', "tab\t.php", '-dash.php'];
+    $files = array_combine(array_map(static fn (string $n) => "sub/app/{$n}", $names), array_fill(0, count($names), "<?php\n"));
+    $root = tempProject($files + ['outside/Out.php' => "<?php\n"], git: true);
+    $reader = new GitBlameReader(rtrim("{$root}/{$project}", '/'));
+
+    foreach (array_keys($files) as $file) {
+        expect($reader->isFileTracked("{$root}/{$file}"))->toBeTrue($file);
+    }
+
+    foreach (['New.php', 'New Ünïcode.php'] as $name) {
+        file_put_contents("{$root}/sub/app/{$name}", "<?php\n");
+        expect($reader->isFileTracked("{$root}/sub/app/{$name}"))->toBeFalse($name);
+    }
+
+    expect($reader->isFileTracked("{$root}/outside/Out.php"))->toBeTrue();
+})->with(['repository' => '', 'subfolder' => 'sub']);
