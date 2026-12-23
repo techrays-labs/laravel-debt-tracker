@@ -160,7 +160,7 @@ function deadCodeScan(array $files): array
         file_put_contents("{$root}/app/{$name}", "<?php\n\nnamespace App;\n\n{$source}\n");
     }
 
-    $result = (new DebtTracker(['project_root' => $root, 'git' => ['enabled' => false]]))
+    $result = (new DebtTracker(['project_root' => $root, 'git' => ['enabled' => false], 'cache' => ['enabled' => false]]))
         ->scan(onlyDetectors: ['dead_code']);
 
     array_map('unlink', glob($root.'/app/*.php'));

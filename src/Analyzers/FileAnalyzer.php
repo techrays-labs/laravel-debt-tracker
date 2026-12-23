@@ -4,10 +4,19 @@ declare(strict_types=1);
 
 namespace TechRaysLabs\DebtTracker\Analyzers;
 
+use PhpParser\Node;
+use PhpParser\Node\Stmt\Class_;
+use PhpParser\NodeFinder;
+use TechRaysLabs\DebtTracker\Detectors\ComplexityDetector;
 use TechRaysLabs\DebtTracker\Detectors\Contracts\DetectorInterface;
+use TechRaysLabs\DebtTracker\Detectors\DeadCodeDetector;
+use TechRaysLabs\DebtTracker\Detectors\DependencyDetector;
+use TechRaysLabs\DebtTracker\Detectors\N1QueryDetector;
+use TechRaysLabs\DebtTracker\Detectors\SecuritySmellDetector;
 use TechRaysLabs\DebtTracker\Detectors\TodoDetector;
 use TechRaysLabs\DebtTracker\Git\GitBlameReader;
 use TechRaysLabs\DebtTracker\Scoring\ScoreCalculator;
+use TechRaysLabs\DebtTracker\Support\ScanCache;
 use TechRaysLabs\DebtTracker\ValueObjects\DebtItem;
 use TechRaysLabs\DebtTracker\ValueObjects\FileDebtResult;
 
@@ -16,6 +25,19 @@ use TechRaysLabs\DebtTracker\ValueObjects\FileDebtResult;
  */
 class FileAnalyzer
 {
+    /**
+     * Detectors whose items depend only on the file, its git history and the config.
+     * Coverage reads tests and reports; dead code also reads traits, see isCacheable().
+     */
+    private const CACHEABLE = [
+        TodoDetector::class,
+        ComplexityDetector::class,
+        DependencyDetector::class, // Finds nothing in PHP files.
+        N1QueryDetector::class,
+        SecuritySmellDetector::class,
+        DeadCodeDetector::class,
+    ];
+
     /** @var array<string, string> Detector name => its first failure */
     private array $warnings = [];
 
@@ -36,6 +58,7 @@ class FileAnalyzer
         private readonly InlineIgnores $inlineIgnores = new InlineIgnores,
         private readonly array $customDetectors = [],
         private readonly bool $allCustomRan = true,
+        private readonly ?ScanCache $cache = null,
     ) {}
 
     /**
@@ -53,7 +76,16 @@ class FileAnalyzer
      */
     public function analyze(string $filePath): FileDebtResult
     {
-        $ast = $this->astParser->parse($filePath);
+        $source = (string) @file_get_contents($filePath);
+        $hash = hash('sha256', $source);
+        $enabled = array_filter($this->detectors, static fn (DetectorInterface $d) => $d->isEnabled());
+        $cached = $this->cached($filePath, $hash);
+
+        // A cached file is known to parse, so its tree is only needed for what is left to run.
+        $needsAst = $cached === null
+            || str_contains($source, '@debt-ignore')
+            || array_filter($enabled, static fn (DetectorInterface $d) => ! isset($cached[$d->getName()])) !== [];
+        $ast = $needsAst ? $this->astParser->parse($filePath) : [];
 
         if ($ast === null) {
             return new FileDebtResult($filePath, $this->toRelative($filePath), [], 0, 0);
@@ -69,14 +101,25 @@ class FileAnalyzer
         $allItems = [];
         $custom = array_fill_keys($this->customDetectors, []);
         $threw = false;
+        $fresh = [];
+        $locate = fn (DebtItem $item): DebtItem => $item->className === null
+            ? $item->withLocation(...$this->itemLocator->locate($ast, $item->lineNumber))
+            : $item;
 
-        foreach ($this->detectors as $detector) {
-            if (! $detector->isEnabled()) {
+        foreach ($enabled as $detector) {
+            if (isset($cached[$detector->getName()])) {
+                array_push($allItems, ...$cached[$detector->getName()]);
+
                 continue;
             }
 
             try {
-                $items = $detector->detect($filePath, $context);
+                $items = array_map($locate, $detector->detect($filePath, $context));
+
+                if ($this->cache !== null && $this->isCacheable($detector, $ast)) {
+                    $fresh[$detector->getName()] = $items;
+                }
+
                 $allItems = array_merge($allItems, $items);
 
                 if (isset($custom[$detector->getName()])) {
@@ -90,12 +133,12 @@ class FileAnalyzer
             }
         }
 
-        $ignores = $this->inlineIgnores->filter((string) @file_get_contents($filePath), $ast, $allItems, $custom, $this->allCustomRan && ! $threw);
-        $allItems = array_merge($ignores['items'], $this->invalidIgnores($filePath, $ignores['invalid'], $context['git']));
+        $ignores = $this->inlineIgnores->filter($source, $ast, $allItems, $custom, $this->allCustomRan && ! $threw);
+        $allItems = array_merge($ignores['items'], array_map($locate, $this->invalidIgnores($filePath, $ignores['invalid'], $context['git'])));
 
-        $allItems = array_map(fn (DebtItem $item) => $item->className === null
-            ? $item->withLocation(...$this->itemLocator->locate($ast, $item->lineNumber))
-            : $item, $allItems);
+        if ($fresh !== []) {
+            $this->remember($filePath, $hash, $fresh, $cached !== null);
+        }
 
         $totalScore = $this->scoreCalculator->calculate($allItems);
 
@@ -106,6 +149,121 @@ class FileAnalyzer
             totalScore: $totalScore,
             itemCount: count($allItems),
             ignoredCount: $ignores['ignored'],
+        );
+    }
+
+    /**
+     * Whether a detector gives the same items for this file whatever happens to other files.
+     *
+     * @param  array<Node\Stmt>  $ast
+     */
+    private function isCacheable(DetectorInterface $detector, array $ast): bool
+    {
+        // A custom detector may share a built-in's name, and entries are keyed by name.
+        if (! in_array($detector::class, self::CACHEABLE, true) || in_array($detector->getName(), $this->customDetectors, true)) {
+            return false;
+        }
+
+        return ! $detector instanceof DeadCodeDetector || (new NodeFinder)->findFirst(
+            $ast,
+            static fn (Node $node): bool => $node instanceof Class_ && $node->getTraitUses() !== [],
+        ) === null;
+    }
+
+    /**
+     * The file's cached items by detector name, or null when there are none for its current content and history.
+     *
+     * @return array<string, DebtItem[]>|null
+     */
+    private function cached(string $filePath, string $hash): ?array
+    {
+        $entry = $this->cache?->get($filePath);
+
+        if ($entry === null || ($entry['hash'] ?? null) !== $hash) {
+            return null;
+        }
+
+        try {
+            $items = array_map(
+                fn (array $rows): array => array_map(fn (array $row): DebtItem => $this->fromRow($filePath, $row), $rows),
+                $entry['detectors'],
+            );
+        } catch (\Throwable) {
+            return null; // A damaged entry is only a miss.
+        }
+
+        // Without items nothing came from git, so the two git calls are saved.
+        $current = ! $this->useGit || array_filter($items) === [] || $entry['commit'] === $this->gitReader->getFileCommit($filePath);
+
+        return $current ? $items : null;
+    }
+
+    /**
+     * Caches items found in this scan, next to those the file's entry already holds if it is still current.
+     *
+     * @param  array<string, DebtItem[]>  $fresh  Detector name => items
+     */
+    private function remember(string $filePath, string $hash, array $fresh, bool $extend): void
+    {
+        $rows = [];
+
+        foreach ($fresh as $name => $items) {
+            $rows[$name] = [];
+
+            foreach ($items as $item) {
+                $time = $this->useGit ? $this->gitReader->getLineTimestamp($filePath, $item->lineNumber) : null;
+
+                // No author means untracked or not committed yet: that age follows the clock or the mtime, not a commit.
+                if ($this->useGit && ($time === null || $item->gitAuthor === null)) {
+                    return;
+                }
+
+                $rows[$name][] = [
+                    'type' => $item->type,
+                    'className' => $item->className,
+                    'methodName' => $item->methodName,
+                    'lineNumber' => $item->lineNumber,
+                    'description' => $item->description,
+                    'baseScore' => $item->baseScore,
+                    'gitAuthor' => $item->gitAuthor,
+                    'aiTool' => $item->aiTool,
+                    'time' => $time,
+                ];
+            }
+        }
+
+        $rows += $extend ? $this->cache?->get($filePath)['detectors'] ?? [] : [];
+
+        $this->cache?->put($filePath, [
+            'hash' => $hash,
+            'commit' => $this->useGit && array_filter($rows) !== [] ? $this->gitReader->getFileCommit($filePath) : null,
+            'detectors' => $rows,
+        ]);
+    }
+
+    /**
+     * Rebuilds a cached item, aged as of now.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private function fromRow(string $filePath, array $row): DebtItem
+    {
+        $ageDays = $this->useGit ? $this->gitReader->daysSince($row['time']) : 0;
+        $ageBand = $this->gitReader->resolveAgeBand($ageDays);
+
+        return new DebtItem(
+            type: $row['type'],
+            filePath: $filePath,
+            className: $row['className'],
+            methodName: $row['methodName'],
+            lineNumber: $row['lineNumber'],
+            description: $row['description'],
+            baseScore: $row['baseScore'],
+            ageMultiplier: $this->gitReader->resolveAgeMultiplier($ageBand),
+            ageBand: $ageBand,
+            ageDays: $ageDays,
+            gitAuthor: $row['gitAuthor'],
+            aiTool: $row['aiTool'],
         );
     }
 
