@@ -42,6 +42,7 @@ final class AgentFormatSerializer
             'estimated_hours' => round($result->estimatedHours, 1),
             'file_count' => count($result->fileResults),
             'item_count' => $result->totalItems(),
+            'ignored_count' => $result->ignoredCount,
             'items' => array_map(fn (DebtItem $item) => $this->serializeItemForTool($item), $allItems),
             'priority' => array_map(fn (DebtItem $item) => $this->serializeItemForTool($item), $result->topItems($limit)),
             'meta' => [

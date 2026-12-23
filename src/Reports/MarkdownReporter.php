@@ -57,6 +57,7 @@ class MarkdownReporter
         | Density       | {$density} pts/1k lines   |
         | Est. Hours    | {$hours}h                 |
         | Files Scanned | {$result->totalItems()}   |
+        | Ignored       | {$result->ignoredCount}   |
 
         MD;
     }
