@@ -43,6 +43,7 @@ class ScanCommand extends Command
         {--export= : Export formats, comma-separated: markdown, json, sarif}
         {--min-score=0 : Minimum item score to include in output}
         {--format=full : Output format (full|agent|github)}
+        {--no-cache : Scan every file again instead of reusing cached results}
         {--limit=10 : Caps the "priority" array size in --format=agent}
         {--fail-on-grade= : Fail (exit 1) when the grade is this letter or worse (A-F)}
         {--max-score= : Fail (exit 1) when the total debt score exceeds this number}
@@ -124,9 +125,11 @@ class ScanCommand extends Command
             ? [(string) $this->option('path')]
             : [];
 
+        $useCache = ! $this->option('no-cache');
+
         if ($isMachine) {
             try {
-                $result = $tracker->scan(paths: $paths, onlyDetectors: $only, onlyFiles: $onlyFiles);
+                $result = $tracker->scan(paths: $paths, onlyDetectors: $only, onlyFiles: $onlyFiles, useCache: $useCache);
             } catch (ScanFailedException $e) {
                 return $fail('SCAN_FAILED', $e->getMessage());
             } catch (\Throwable $e) {
@@ -143,6 +146,7 @@ class ScanCommand extends Command
                     paths: $paths,
                     onlyDetectors: $only,
                     onlyFiles: $onlyFiles,
+                    useCache: $useCache,
                     onProgress: function (int $current, int $total, string $filePath) use (&$bar): void {
                         if ($bar === null) {
                             $bar = progress(label: 'Scanning files', steps: $total);

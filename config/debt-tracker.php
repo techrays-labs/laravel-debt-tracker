@@ -22,6 +22,12 @@ return [
         'enabled' => true,
         'blame_timeout' => 30,
     ],
+    // Results per file, reused while the file, its git history and this config stay the same.
+    'cache' => [
+        'enabled' => true,
+        // Relative to the project root. null uses storage/app/debt-tracker-scan-cache.json.
+        'path' => null,
+    ],
     'coverage' => [
         // Clover XML report (relative to the project root). null uses the test file heuristic.
         'clover_path' => null,

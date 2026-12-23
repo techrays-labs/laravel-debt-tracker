@@ -17,5 +17,6 @@ abstract class TestCase extends BaseTestCase
     protected function defineEnvironment($app): void
     {
         $app['config']->set('debt-tracker.scan_paths', ['tests/Fixtures']);
+        $app['config']->set('debt-tracker.cache.enabled', false);
     }
 }
