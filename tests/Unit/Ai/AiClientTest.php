@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
+use Symfony\Component\VarDumper\Cloner\VarCloner;
+use Symfony\Component\VarDumper\Dumper\CliDumper;
 use TechRaysLabs\DebtTracker\Ai\AiClient;
 use TechRaysLabs\DebtTracker\Ai\AiConfig;
 use TechRaysLabs\DebtTracker\Tests\TestCase;
@@ -55,7 +57,7 @@ it('sends the anthropic wire format', function (): void {
         && $r->method() === 'POST'
         && $r->hasHeader('Authorization', 'Bearer '.FAKE_AI_KEY)
         && $r->hasHeader('anthropic-version', '2026-10-21')
-        && $r->data() === ['model' => 'test-model', 'max_tokens' => 8192, 'system' => 'sys', 'messages' => [['role' => 'user', 'content' => 'do it']]]);
+        && $r->data() === ['model' => 'test-model', 'max_tokens' => 16000, 'system' => 'sys', 'messages' => [['role' => 'user', 'content' => 'do it']]]);
 });
 
 it('sends the openai wire format to a custom base url', function (): void {
@@ -125,7 +127,7 @@ it('rejects an unknown driver without echoing it', function (): void {
 it('reads limits and falls back on nonsense', function (): void {
     expect(aiConfig('openai', ['max_items' => '3', 'max_tokens' => 0]))
         ->maxItems->toBe(3)
-        ->maxTokens->toBe(8192)
+        ->maxTokens->toBe(16000)
         ->baseUrl->toBe('https://api.openai.com/v1');
 });
 
@@ -133,4 +135,60 @@ it('resolves the client from the container', function (): void {
     config()->set('debt-tracker.ai', ['driver' => 'openai', 'api_key' => FAKE_AI_KEY, 'model' => 'm']);
 
     expect(app(AiClient::class))->toBeInstanceOf(AiClient::class);
+});
+
+it('accepts https and local http base urls', function (string $url): void {
+    expect(aiConfig('openai', ['base_url' => $url])->baseUrl)->toBe($url);
+})->with([
+    'https://ai.example.test/v1', 'http://localhost:11434/v1', 'http://ollama.localhost/v1',
+    'http://127.0.0.1:1234', 'http://[::1]:8080/v1', 'http://host.docker.internal:11434',
+]);
+
+it('rejects other base urls without echoing them', function (mixed $url): void {
+    try {
+        aiConfig('openai', ['base_url' => $url]);
+    } catch (InvalidArgumentException $e) {
+        expect($e->getMessage())->toBe('DEBT_TRACKER_AI_BASE_URL must be an https URL without user info (http only for localhost).');
+
+        return;
+    }
+
+    throw new LogicException('Accepted.');
+})->with([
+    'http remote' => ['http://ai.example.test/v1'],
+    'lookalike host' => ['http://localhost.example.test'],
+    'suffix without dot' => ['http://evillocalhost'],
+    'user info' => ['https://user:pw@ai.example.test'],
+    'user only' => ['https://key@ai.example.test'],
+    'backslash trick' => ['http://ai.example.test\\@localhost'],
+    'backslash host' => ['http://ai.example.test\\.localhost'],
+    'no scheme' => ['ai.example.test'],
+    'other scheme' => ['ftp://localhost'],
+    'not a string' => [['https://ai.example.test']],
+]);
+
+it('keeps the key out of dumps', function (): void {
+    // A faked Factory would drag the test case, and its datasets, into the dump.
+    $client = new AiClient(new Factory, aiConfig('openai'));
+
+    foreach ([aiConfig('openai'), $client] as $subject) {
+        $dumper = new CliDumper;
+        ob_start();
+        var_dump($subject);
+        $dumps = ob_get_clean()
+            .print_r($subject, true)
+            .json_encode($subject)
+            .$dumper->dump((new VarCloner)->cloneVar($subject), true);
+
+        if ($subject instanceof AiConfig) {
+            $dumps .= var_export($subject, true);
+        }
+
+        expect($dumps)->not->toContain(FAKE_AI_KEY);
+    }
+});
+
+it('does not warn about non-string settings', function (): void {
+    expect(fn () => aiConfig('openai', ['driver' => ['x']]))->toThrow(InvalidArgumentException::class, 'DEBT_TRACKER_AI_DRIVER must be')
+        ->and(fn () => aiConfig('openai', ['api_key' => ['x'], 'model' => 5]))->toThrow(InvalidArgumentException::class, 'Set DEBT_TRACKER_AI_KEY, DEBT_TRACKER_AI_MODEL.');
 });
