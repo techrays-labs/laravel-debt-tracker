@@ -70,7 +70,8 @@ class FixCommand extends Command
                 }
             }
 
-            usort($items, static fn (array $a, array $b) => $b[1]->finalScore() <=> $a[1]->finalScore());
+            // Ties by path: the order files are found in differs between file systems.
+            usort($items, static fn (array $a, array $b) => [$b[1]->finalScore(), $a[0], $a[1]->lineNumber] <=> [$a[1]->finalScore(), $b[0], $b[1]->lineNumber]);
 
             $byFile = [];
 
