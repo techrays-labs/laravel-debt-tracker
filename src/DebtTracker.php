@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TechRaysLabs\DebtTracker;
 
 use Closure;
+use Illuminate\Contracts\Container\Container;
 use Symfony\Component\Finder\Finder;
 use TechRaysLabs\DebtTracker\Analyzers\AstParser;
 use TechRaysLabs\DebtTracker\Analyzers\ClassAnalyzer;
@@ -19,6 +20,7 @@ use TechRaysLabs\DebtTracker\Detectors\DependencyDetector;
 use TechRaysLabs\DebtTracker\Detectors\N1QueryDetector;
 use TechRaysLabs\DebtTracker\Detectors\SecuritySmellDetector;
 use TechRaysLabs\DebtTracker\Detectors\TodoDetector;
+use TechRaysLabs\DebtTracker\Exceptions\ScanFailedException;
 use TechRaysLabs\DebtTracker\Git\GitBlameReader;
 use TechRaysLabs\DebtTracker\Scoring\GradeResolver;
 use TechRaysLabs\DebtTracker\Scoring\HoursEstimator;
@@ -36,7 +38,10 @@ class DebtTracker
     private array $warnings = [];
 
     /** @param array<string, mixed> $config */
-    public function __construct(private readonly array $config) {}
+    public function __construct(
+        private readonly array $config,
+        private readonly ?Container $container = null,
+    ) {}
 
     /**
      * What the last scan could not use: unreadable reports and skipped files.
@@ -82,6 +87,13 @@ class DebtTracker
         $classAnalyzer = new ClassAnalyzer;
 
         $detectors = $this->buildDetectors($onlyDetectors, $projectRoot);
+        $custom = $this->buildCustomDetectors();
+        $customNames = array_map(static fn (DetectorInterface $d) => $d->getName(), $custom);
+        $selected = array_filter(
+            $custom,
+            static fn (DetectorInterface $d) => $onlyDetectors === [] || in_array($d->getName(), $onlyDetectors, true),
+        );
+        $detectors = [...$detectors, ...$selected];
 
         $phpFiles = $this->collectFiles($projectRoot, $scanPaths, $exclude);
 
@@ -93,6 +105,8 @@ class DebtTracker
             projectRoot: $projectRoot,
             useGit: (bool) ($this->config['git']['enabled'] ?? true),
             traitUsage: new TraitUsageIndex($phpFiles, $astParser),
+            customDetectors: $customNames,
+            allCustomRan: count(array_filter($selected, static fn (DetectorInterface $d) => $d->isEnabled())) === count($custom),
         );
 
         // Scan PHP files
@@ -255,6 +269,28 @@ class DebtTracker
         );
 
         return $all;
+    }
+
+    /**
+     * @return DetectorInterface[]
+     *
+     * @throws ScanFailedException when a `custom_detectors` class cannot be built or is not a detector
+     */
+    private function buildCustomDetectors(): array
+    {
+        return array_map(function (string $class): DetectorInterface {
+            try {
+                $detector = $this->container ? $this->container->make($class) : new $class;
+            } catch (\Throwable $e) {
+                throw new ScanFailedException("Cannot create custom detector {$class}: {$e->getMessage()}", previous: $e);
+            }
+
+            if (! $detector instanceof DetectorInterface) {
+                throw new ScanFailedException("Custom detector {$class} does not implement ".DetectorInterface::class);
+            }
+
+            return $detector;
+        }, array_values($this->config['custom_detectors'] ?? []));
     }
 
     private function loadClover(string $projectRoot): ?CloverReport

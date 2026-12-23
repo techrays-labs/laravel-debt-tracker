@@ -39,6 +39,8 @@ return [
         'security' => true,
         'dead_code' => true,
     ],
+    // Your own DetectorInterface classes, resolved from the container; --only takes their getName().
+    'custom_detectors' => [],
     'n1_ignore_properties' => ['id', 'uuid', 'created_at', 'updated_at', 'deleted_at'],
     'security_exclude_paths' => ['tests', 'database/seeders'],
     'dead_code_ignore_methods' => [],

@@ -32,7 +32,7 @@ class ScanCommand extends Command
     use ResolvesGateOptions;
 
     protected $signature = 'debt:scan
-        {--only= : Comma-separated list of detectors to run (todos,complexity,coverage,dependencies,n1_queries,security,dead_code)}
+        {--only= : Comma-separated list of detectors to run (todos,complexity,coverage,dependencies,n1_queries,security,dead_code, or a custom detector name)}
         {--path= : Subdirectory to scan instead of configured scan_paths}
         {--export= : Export format: markdown, json, or markdown,json}
         {--min-score=0 : Minimum item score to include in output}
