@@ -36,6 +36,10 @@ class FileAnalyzer
     {
         $ast = $this->astParser->parse($filePath);
 
+        if ($ast === null) {
+            return new FileDebtResult($filePath, $this->toRelative($filePath), [], 0, 0);
+        }
+
         $context = [
             'ast' => $ast,
             'astParser' => $this->astParser,
@@ -58,18 +62,15 @@ class FileAnalyzer
             }
         }
 
-        if ($ast !== null) {
-            $allItems = array_map(fn (DebtItem $item) => $item->className === null
-                ? $item->withLocation(...$this->itemLocator->locate($ast, $item->lineNumber))
-                : $item, $allItems);
-        }
+        $allItems = array_map(fn (DebtItem $item) => $item->className === null
+            ? $item->withLocation(...$this->itemLocator->locate($ast, $item->lineNumber))
+            : $item, $allItems);
 
         $totalScore = $this->scoreCalculator->calculate($allItems);
-        $relativePath = $this->toRelative($filePath);
 
         return new FileDebtResult(
             filePath: $filePath,
-            relativePath: $relativePath,
+            relativePath: $this->toRelative($filePath),
             items: $allItems,
             totalScore: $totalScore,
             itemCount: count($allItems),

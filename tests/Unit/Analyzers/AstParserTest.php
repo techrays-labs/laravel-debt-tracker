@@ -61,3 +61,27 @@ it('resolves names, and keeps the AST when a name cannot be resolved', function 
 
     expect((new AstParser)->getClasses($ast)[0]->namespacedName->toString())->toBe('App\A');
 });
+
+it('records one warning per unparsable or unreadable file instead of raising', function () {
+    $broken = tempnam(sys_get_temp_dir(), 'ast');
+    file_put_contents($broken, '<?php class {{{');
+    $missing = $broken.'.missing';
+    $parser = new AstParser;
+
+    set_error_handler(fn (int $level, string $message) => (error_reporting() & $level)
+        ? throw new ErrorException($message)
+        : true);
+
+    try {
+        expect($parser->parse($broken))->toBeNull()
+            ->and($parser->parse($broken))->toBeNull()
+            ->and($parser->parse($missing))->toBeNull()
+            ->and($parser->warnings())->toBe([
+                "DebtTracker: cannot parse {$broken}; file skipped",
+                "DebtTracker: cannot read file {$missing}; file skipped",
+            ]);
+    } finally {
+        restore_error_handler();
+        unlink($broken);
+    }
+});

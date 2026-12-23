@@ -112,6 +112,8 @@ class DebtTracker
             }
         }
 
+        $this->warnings = array_merge($this->warnings, $astParser->warnings());
+
         // Run DependencyDetector against composer.json separately
         $composerPath = rtrim($projectRoot, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.'composer.json';
 

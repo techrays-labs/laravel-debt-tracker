@@ -23,6 +23,9 @@ class AstParser
 
     private NodeFinder $nodeFinder;
 
+    /** @var array<string, string> File path => why it was skipped. */
+    private array $warnings = [];
+
     public function __construct()
     {
         $this->parser = (new ParserFactory)->createForHostVersion();
@@ -48,7 +51,7 @@ class AstParser
             $source = @file_get_contents($filePath);
 
             if ($source === false) {
-                trigger_error("DebtTracker: cannot read file {$filePath}", E_USER_WARNING);
+                $this->warnings[$filePath] = "DebtTracker: cannot read file {$filePath}; file skipped";
 
                 return null;
             }
@@ -65,10 +68,20 @@ class AstParser
 
             return $ast;
         } catch (\Throwable) {
-            trigger_error("DebtTracker: cannot parse {$filePath}", E_USER_WARNING);
+            $this->warnings[$filePath] = "DebtTracker: cannot parse {$filePath}; file skipped";
 
             return null;
         }
+    }
+
+    /**
+     * Files that could not be read or parsed, one message each.
+     *
+     * @return string[]
+     */
+    public function warnings(): array
+    {
+        return array_values($this->warnings);
     }
 
     /**
