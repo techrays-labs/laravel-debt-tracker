@@ -148,10 +148,11 @@ it('sends the file and items once confirmed', function () {
         && str_contains($request['messages'][0]['content'], '[todo] TODO: split this up'));
 });
 
-it('prints the reply without control characters or console formatting', function () {
+it('prints the reply with control characters visible and no console formatting', function () {
     expect(Artisan::call('debt:explain', ['file' => 'app/Order.php', 'line' => 5, '--force' => true]))->toBe(0);
 
-    expect(Artisan::output())->toContain("Split it.[31m2J <error>Urgent</error>\n\tSoon.");
+    expect(Artisan::output())->toContain("Split it.<U+001B>[31m<CR><U+0007><U+009B>2J <error>Urgent</error>\n\tSoon.")
+        ->not->toContain("\x1b")->not->toContain("\r");
 });
 
 it('exits 2 when the provider fails', function () {
@@ -210,12 +211,12 @@ it('never sends a path that looks like it holds a secret', function () {
     Http::assertNothingSent();
 });
 
-it('strips control characters from the path it prints', function (string $name, int $line) {
+it('shows control characters in the path it prints', function (string $name, int $line) {
     File::put("{$this->root}/app/{$name}", "<?php\n\n// TODO: x\n");
 
     Artisan::call('debt:explain', ['file' => "app/{$name}", 'line' => $line, '--force' => true]);
 
-    expect(Artisan::output())->toContain('app/A[2J.php')->not->toContain("\x1b")->not->toContain("\r");
+    expect(Artisan::output())->toContain('app/A<U+001B>[2J<CR>.php')->not->toContain("\x1b")->not->toContain("\r");
 })->with([["A\x1b[2J\r.php", 1], ["A\x1b[2J\r.php", 3]]);
 
 it('reads a file inside the root and follows links that stay there', function () {

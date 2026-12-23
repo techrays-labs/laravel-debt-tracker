@@ -97,7 +97,7 @@ class ExplainCommand extends Command
             return self::INVALID;
         }
 
-        // The reply is untrusted: no terminal control sequences, no console tags.
+        // The reply is untrusted: control characters shown by name, no console tags.
         $this->line(OutputFormatter::escape($this->plain($reply)));
 
         return self::SUCCESS;

@@ -167,14 +167,129 @@ it('exits 2 when every request fails', function () {
     expect($code)->toBe(2)->and($output)->toContain('HTTP 500');
 });
 
-it('strips terminal control sequences from the diff and keeps console tags literal', function () {
-    fixProvider(fn (string $path, string $source) => fixReply("```php\n{$source}/* \x1b[2J\r\u{9B} <error>x</error> */\n```"));
+it('shows control characters visibly in the diff and keeps console tags literal', function () {
+    $line = "/* \x1b[2J\r\u{9B} \u{202E} <error>x</error> */";
+    File::put($this->root.'/app/Order.php', fixSource('Order').$line."\n");
+    File::delete($this->root.'/app/Invoice.php');
+    fixProvider(fn (string $path, string $source) => fixReply("```php\n".str_replace('*/', 'ok */', $source).'```'));
 
     [, $output] = fixRun();
 
-    expect($output)->toContain('+/* [2J <error>x</error> */')
-        ->not->toContain("\x1b")->not->toContain("\r")->not->toContain("\u{9B}");
+    expect($output)->toContain('+/* <U+001B>[2J<CR><U+009B> <U+202E> <error>x</error> ok */')
+        ->not->toContain("\x1b")->not->toContain("\r")->not->toContain("\u{9B}")->not->toContain("\u{202E}");
 });
+
+function fixer(): Fixer
+{
+    return new Fixer(new AiClient(app(Factory::class), app(AiConfig::class)));
+}
+
+function propose(string $source, string $reply, string $type = 'todo'): ?string
+{
+    fixProvider(fn () => fixReply("```php\n{$reply}```"));
+
+    // The fake ignores the prompt, so any source can be proposed against.
+    return fixer()->propose('a.php', $source, [reportItem($type, 'a.php', 2, 'TODO')]);
+}
+
+it('rejects control and bidi characters the source does not hold', function (string $added, string $shown) {
+    expect(fn () => propose("<?php\n\$a = 1;\n", "<?php\n\$a = 1; // x{$added}\$b = 2;\n"))
+        ->toThrow(RuntimeException::class, $shown);
+})->with([
+    'lone CR hiding code' => ["\r", '<CR>'],
+    'NUL' => ["\0", '<U+0000>'],
+    'escape' => ["\x1b", '<U+001B>'],
+    'DEL' => ["\x7F", '<U+007F>'],
+    'C1' => ["\u{9B}", '<U+009B>'],
+    'Arabic letter mark' => ["\u{61C}", '<U+061C>'],
+    'right-to-left mark' => ["\u{200F}", '<U+200F>'],
+    'override' => ["\u{202E}", '<U+202E>'],
+    'isolate' => ["\u{2069}", '<U+2069>'],
+]);
+
+it('allows control characters the source already holds, but not more of them', function () {
+    $source = "<?php\n\$a = '\u{200E}';\n// \f\n";
+
+    expect(propose($source, "<?php\n\$b = '\u{200E}';\n// \f\n"))->not->toBeNull()
+        ->and(fn () => propose($source, "<?php\n\$b = '\u{200E}\u{200E}';\n// \f\n"))->toThrow(RuntimeException::class);
+});
+
+it('diffs a file holding NUL as text', function () {
+    expect(fixer()->diff('a.php', "<?php\n// \0\n", "<?php\n// \0 x\n"))->toContain('+// ');
+});
+
+it('rejects a reply that drops a name', function (string $reply, string $name, string $left = '') {
+    $source = "<?php\nfunction helper() {}\ninterface Shape {}\nclass A {\n    public function run() {}\n    private function old() {}\n}\nclass B {\n    public function run() {}\n}\n";
+
+    expect(fn () => propose($source, str_replace($reply, $left, $source)))->toThrow(RuntimeException::class, $name);
+})->with([
+    'function' => ["function helper() {}\n", 'helper'],
+    'interface' => ["interface Shape {}\n", 'Shape'],
+    'class' => ["class B {\n    public function run() {}\n}\n", 'B'],
+    'one of two same-named methods' => ["class B {\n    public function run() {}\n", 'B::run', "class B {\n"],
+    'private method without a dead_code item' => ["    private function old() {}\n", 'A::old'],
+]);
+
+it('lets a dead_code fix remove a private method, never a public one', function () {
+    $source = "<?php\nclass A {\n    public function run() {}\n    private function old() {}\n}\n";
+
+    expect(propose($source, "<?php\nclass A {\n    public function run() {}\n}\n", 'dead_code'))->not->toBeNull()
+        ->and(fn () => propose($source, "<?php\nclass A {\n    private function old() {}\n}\n", 'dead_code'))
+        ->toThrow(RuntimeException::class, 'A::run');
+});
+
+it('rejects a new elision comment', function (string $comment) {
+    expect(fn () => propose("<?php\n\$a = 1;\n\$b = 2;\n", "<?php\n\$a = 1;\n{$comment}\n"))
+        ->toThrow(RuntimeException::class, 'left code out');
+})->with([
+    '// ... rest of the file', '// … existing code', '/* ...unchanged... */', '# ... remaining methods',
+    '/** ... omitted for brevity */', "/*\n * ...\n * Existing code\n */",
+]);
+
+it('keeps an elision comment the source already had', function () {
+    expect(propose("<?php\n// ... rest\n\$a = 1;\n", "<?php\n// ... rest\n\$a = 2;\n"))->not->toBeNull();
+});
+
+it('reads past a byte order mark and keeps it', function () {
+    $source = "\u{FEFF}<?php\n\$a = 1;\n";
+
+    expect(propose($source, "<?php\n\$a = 2;\n"))->toBe("\u{FEFF}<?php\n\$a = 2;\n")
+        ->and(propose($source, $source))->toBeNull()
+        ->and(fn () => propose($source, "\$a = 2;\n"))->toThrow(RuntimeException::class, 'whole file');
+});
+
+it('says nothing changed when only the line endings differ', function () {
+    $source = "<?php\r\n\$a = 1;\n\$b = 2;\r\n";
+
+    expect(propose($source, "<?php\n\$a = 1;\n\$b = 2;\n"))->toBeNull();
+});
+
+it('keeps the endings of untouched lines in a mixed file', function (string $source, string $reply, string $expected) {
+    expect(propose($source, $reply))->toBe($expected);
+})->with([
+    'mostly LF' => [
+        "<?php\r\n\$a = 1;\n\$b = 2;\n\$c = 3;\r\n\$d = 4;\n",
+        "<?php\n\$a = 1;\n\$b = 20;\n\$x = 0;\n\$c = 3;\n\$d = 4;\n",
+        "<?php\r\n\$a = 1;\n\$b = 20;\n\$x = 0;\n\$c = 3;\r\n\$d = 4;\n",
+    ],
+    'mostly CRLF, removal and append' => [
+        "<?php\r\n\$a = 1;\r\n\$b = 2;\n\$c = 3;\r\n",
+        "<?php\n\$b = 2;\n\$c = 3;\n\$d = 4;\n",
+        "<?php\r\n\$b = 2;\n\$c = 3;\r\n\$d = 4;\r\n",
+    ],
+    'no final newline' => ["<?php\r\n\$a = 1;\n\$b = 2;", "<?php\n\$a = 1;\n\$b = 3;\n", "<?php\r\n\$a = 1;\n\$b = 3;"],
+]);
+
+it('accepts a very large reply', function () {
+    // One long comment: over the regex backtracking limit, cheap to parse.
+    $source = "<?php\n/*\n".str_repeat(str_repeat('x', 60)."\n", 30000)."*/\n";
+
+    expect(propose($source, $source."\$b = 2;\n"))->toBe($source."\$b = 2;\n");
+});
+
+it('reports a temp file that cannot be written as a runtime error', function () {
+    fixer()->diff(str_repeat('a', 300).'.php', "<?php\n", "<?php\n\n");
+})->throws(RuntimeException::class, 'Cannot show the diff');
 
 it('asks once for all files and sends nothing when declined', function () {
     $this->artisan('debt:fix')
