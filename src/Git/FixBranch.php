@@ -14,12 +14,44 @@ class FixBranch
 {
     use RunsGit;
 
-    /** True in a git repository with nothing staged, modified or untracked. */
+    /**
+     * True with nothing staged, modified or untracked.
+     *
+     * @throws RuntimeException when git cannot tell, e.g. outside a repository
+     */
     public function isClean(string $root): bool
     {
-        [$exitCode, $output] = $this->git($root, 'status', '--porcelain', '--untracked-files=normal');
+        [$exitCode, $output, $error] = $this->git($root, 'status', '--porcelain', '--untracked-files=normal');
 
-        return $exitCode === 0 && $output === '';
+        if ($exitCode !== 0) {
+            throw new RuntimeException('Not a git repository, or git failed: '.trim($error));
+        }
+
+        return $output === '';
+    }
+
+    /** The unfinished git operation, if any: checking out a branch can drop its state. */
+    public function inProgress(string $root): ?string
+    {
+        $markers = [
+            'MERGE_HEAD' => 'merge',
+            'CHERRY_PICK_HEAD' => 'cherry-pick',
+            'REVERT_HEAD' => 'revert',
+            'sequencer' => 'cherry-pick or revert',
+            'rebase-merge' => 'rebase',
+            'rebase-apply' => 'rebase',
+        ];
+
+        foreach ($markers as $marker => $operation) {
+            $path = trim($this->git($root, 'rev-parse', '--git-path', $marker)[1]);
+
+            // Relative to the project in a plain checkout, absolute in a worktree.
+            if ($path !== '' && file_exists(str_starts_with($path, '/') || preg_match('/^[A-Za-z]:/', $path) === 1 ? $path : "{$root}/{$path}")) {
+                return $operation;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -50,7 +82,8 @@ class FixBranch
 
         [$exitCode, , $error] = $this->git($root, 'checkout', '-q', '-b', $name);
 
-        if ($exitCode !== 0) {
+        // A failing post-checkout hook gives a non-zero exit after the switch has happened.
+        if ($exitCode !== 0 && trim($this->git($root, 'symbolic-ref', '--short', 'HEAD')[1]) !== $name) {
             throw new RuntimeException("Could not create the branch {$name}: ".trim($error));
         }
 
