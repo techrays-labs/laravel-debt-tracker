@@ -13,11 +13,14 @@ use TechRaysLabs\DebtTracker\ValueObjects\DebtItem;
 /**
  * Applies `// @debt-ignore <type>[,<type>] <reason>` comments to debt items.
  *
- * A directive covers its own line; standing alone it also covers the line below,
- * and above a class or method it covers the whole block.
+ * A directive sharing its line with code covers that line only. Standing alone it
+ * also covers the line below, and, with no blank line in between, the whole class
+ * or method it sits above.
  */
 class InlineIgnores
 {
+    private const BUILT_IN = ['todo', 'complexity', 'coverage', 'dependency', 'n1_queries', 'security', 'dead_code'];
+
     /** Detector names that differ from the item type they produce. */
     private const ALIASES = ['todos' => 'todo', 'dependencies' => 'dependency'];
 
@@ -55,18 +58,25 @@ class InlineIgnores
         );
         $rules = [];
         $invalid = [];
-        $codeLine = 0;
+        $tokens = \PhpToken::tokenize($source);
+        $sourceLines = preg_split('/\R/', $source) ?: [];
+        $code = [];
 
-        foreach (\PhpToken::tokenize($source) as $token) {
+        foreach ($tokens as $token) {
+            if (! $token->isIgnorable()) {
+                $code += array_fill_keys(range($token->line, $token->line + substr_count(rtrim($token->text), "\n")), true);
+            }
+        }
+
+        $blank = static fn (int $line): bool => trim($sourceLines[$line - 1] ?? '') === '';
+
+        foreach ($tokens as $token) {
             if (! $token->is([T_COMMENT, T_DOC_COMMENT])) {
-                if (! $token->isIgnorable()) {
-                    $codeLine = $token->line + substr_count(rtrim($token->text), "\n");
-                }
-
                 continue;
             }
 
             $lines = preg_split('/\R/', rtrim($token->text)) ?: [];
+            $end = $token->line + count($lines) - 1;
 
             foreach ($lines as $offset => $text) {
                 $text = (string) preg_replace('~\*/$~', '', $text);
@@ -77,38 +87,70 @@ class InlineIgnores
                 }
 
                 $line = $token->line + $offset;
+                $types = $this->types($match[1]);
 
-                if (! preg_match('~^\s+([\w-]++(?:\s*,\s*[\w-]++)*+)\s+([^\s,].*)$~', $match[1], $parts)) {
+                if ($types === null) {
                     $invalid[] = $line;
 
                     continue;
                 }
 
-                $types = array_map(
-                    static fn (string $type): string => self::ALIASES[$type] ?? $type,
-                    preg_split('/\s*,\s*/', $parts[1]) ?: [],
-                );
-
-                // A trailing comment is about its own line, not what follows.
-                if ($offset === 0 && $codeLine === $token->line) {
-                    $rules[] = [$types, $line, $line];
+                // A comment beside code is about that line, not what follows.
+                if (isset($code[$token->line]) || isset($code[$end])) {
+                    $rules[] = [$types, $line, isset($code[$end]) ? $end : $line];
 
                     continue;
                 }
 
-                $rules[] = [$types, $line, $token->line + count($lines)];
+                $rules[] = [$types, $line, $end + 1];
+
+                $from = $line;
+
+                while ($from > 1 && ! isset($code[$from - 1]) && ! $blank($from - 1)) {
+                    $from--;
+                }
 
                 foreach ($blocks as $node) {
                     /** @var ClassLike|ClassMethod $node */
-                    $start = min($node->getStartLine(), ($node->getComments()[0] ?? null)?->getStartLine() ?? PHP_INT_MAX);
+                    $start = $node->getStartLine();
+                    $name = (int) $node->name?->getStartLine();
+                    // Above the node, or between its attributes and its name.
+                    $inHeader = $line > $start && $line <= $name;
 
-                    if ($line >= $start && $line <= $node->name?->getStartLine()) {
-                        $rules[] = [$types, $start, $node->getEndLine()];
+                    if (! $inHeader && $end >= $start) {
+                        continue;
                     }
+
+                    for ($between = $end + 1; $between < ($inHeader ? $name : $start); $between++) {
+                        if ($blank($between) || (! $inHeader && isset($code[$between]))) {
+                            continue 2;
+                        }
+                    }
+
+                    $rules[] = [$types, min($from, $start), $node->getEndLine()];
                 }
             }
         }
 
         return [$rules, $invalid];
+    }
+
+    /**
+     * @param  string  $arguments  What follows the directive
+     * @return string[]|null Item types, or null when the type list or reason is missing
+     */
+    private function types(string $arguments): ?array
+    {
+        if (! preg_match('~^\s+([\w-]++(?:\s*,\s*[\w-]++)*+)\s+([^\s,].*)$~', $arguments, $parts)) {
+            return null;
+        }
+
+        $types = array_map(
+            static fn (string $type): string => self::ALIASES[$type] ?? $type,
+            preg_split('/\s*,\s*/', $parts[1]) ?: [],
+        );
+
+        // A lone unknown word is a reason without a type; a comma list may name custom detector types.
+        return count($types) > 1 || in_array($types[0], self::BUILT_IN, true) ? $types : null;
     }
 }

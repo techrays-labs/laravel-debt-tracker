@@ -153,3 +153,55 @@ it('reports the ignored count in every output', function () {
         ->and((new MarkdownReporter)->generate($result))->toContain('| Ignored       | 7 ')
         ->and($terminal->fetch())->toContain('Ignored: 7');
 });
+
+it('does not stretch a block back over the trailing comment of earlier code', function () {
+    $source = <<<'PHP'
+    <?php
+    class A
+    {
+        private $p; // note
+        // @debt-ignore dead_code kept for callers
+        private function a() {}
+    }
+    PHP;
+
+    expect(filterIgnores($source, [['dead_code', 4], ['dead_code', 6]]))
+        ->toBe(['items' => ['dead_code:4'], 'ignored' => 1, 'invalid' => []]);
+});
+
+it('does not cover a block separated from the directive by a blank line', function (string $source, array $items) {
+    expect(filterIgnores($source, $items)['ignored'])->toBe(1);
+})->with([
+    'a line directive above a later function' => [
+        "<?php\nclass A {\n// @debt-ignore todo only this\n// TODO x\n\n\npublic function a()\n{\n// TODO y\n}\n}",
+        [['todo', 4], ['todo', 7], ['todo', 9]],
+    ],
+    'a file header above a class' => [
+        "<?php\n// @debt-ignore todo only this\n\nclass A\n{\n// TODO y\n}",
+        [['todo', 3], ['todo', 6]],
+    ],
+    'a blank line between an attribute and the method' => [
+        "<?php\nclass A {\n#[Foo]\n// @debt-ignore todo only this\n\npublic function a()\n{\n// TODO y\n}\n}",
+        [['todo', 5], ['todo', 8]],
+    ],
+]);
+
+it('covers a block when the directive sits between its attribute and name', function () {
+    $source = "<?php\nclass A {\n#[Foo]\n// @debt-ignore todo generated\npublic function a()\n{\n// TODO y\n}\n}";
+
+    expect(filterIgnores($source, [['todo', 7]])['ignored'])->toBe(1);
+});
+
+it('covers only its own line when code follows the comment on that line', function () {
+    $source = "<?php\n/* @debt-ignore security trusted */ eval(\$a);\neval(\$b);\n/* @debt-ignore security trusted */ function a() {\neval(\$c);\n}";
+
+    expect(filterIgnores($source, [['security', 2], ['security', 3], ['security', 5]]))
+        ->toBe(['items' => ['security:3', 'security:5'], 'ignored' => 1, 'invalid' => []]);
+});
+
+it('rejects a single word that is not a known type, but accepts comma lists for custom detectors', function () {
+    expect(filterIgnores("<?php\n// @debt-ignore trusted input\neval(\$a);", [['security', 3]]))
+        ->toBe(['items' => ['security:3'], 'ignored' => 0, 'invalid' => [2]])
+        ->and(filterIgnores("<?php\n// @debt-ignore my_rule,other legacy\n\$a;", [['my_rule', 3]]))
+        ->toBe(['items' => [], 'ignored' => 1, 'invalid' => []]);
+});
