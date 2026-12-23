@@ -145,3 +145,10 @@ it('byAiTool defaults to an empty array', function () {
 
     expect($result->byAiTool)->toBe([]);
 });
+
+it('makes paths relative to the project root', function () {
+    $result = new ScanResult([], [], 0, 'A', 0.0, [], new DateTimeImmutable, '/p/', []);
+
+    expect($result->relativePath('/p/app/A.php'))->toBe('app/A.php')
+        ->and($result->relativePath('/pother/A.php'))->toBe('/pother/A.php');
+});

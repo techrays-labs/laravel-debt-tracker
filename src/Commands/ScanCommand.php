@@ -7,6 +7,7 @@ namespace TechRaysLabs\DebtTracker\Commands;
 use Illuminate\Console\Command;
 use Laravel\Prompts\Progress;
 use Symfony\Component\Console\Formatter\OutputFormatter;
+use Symfony\Component\Console\Output\OutputInterface;
 use TechRaysLabs\DebtTracker\Agent\AgentFormatSerializer;
 use TechRaysLabs\DebtTracker\Agent\RendersAgentFormat;
 use TechRaysLabs\DebtTracker\DebtTracker;
@@ -16,8 +17,10 @@ use TechRaysLabs\DebtTracker\Gating\DebtGate;
 use TechRaysLabs\DebtTracker\Gating\ResolvesGateOptions;
 use TechRaysLabs\DebtTracker\Git\ChangedFiles;
 use TechRaysLabs\DebtTracker\Pulse\DebtPulseIngestor;
+use TechRaysLabs\DebtTracker\Reports\GithubReporter;
 use TechRaysLabs\DebtTracker\Reports\JsonReporter;
 use TechRaysLabs\DebtTracker\Reports\MarkdownReporter;
+use TechRaysLabs\DebtTracker\Reports\SarifReporter;
 use TechRaysLabs\DebtTracker\Reports\TerminalReporter;
 
 use function Laravel\Prompts\intro;
@@ -37,9 +40,9 @@ class ScanCommand extends Command
         {--only= : Comma-separated list of detectors to run (todos,complexity,coverage,dependencies,n1_queries,security,dead_code, or a custom detector name)}
         {--since= : Scan only files changed since this git ref; no grade is given}
         {--path= : Subdirectory to scan instead of configured scan_paths}
-        {--export= : Export format: markdown, json, or markdown,json}
+        {--export= : Export formats, comma-separated: markdown, json, sarif}
         {--min-score=0 : Minimum item score to include in output}
-        {--format=full : Output format (full|agent)}
+        {--format=full : Output format (full|agent|github)}
         {--limit=10 : Caps the "priority" array size in --format=agent}
         {--fail-on-grade= : Fail (exit 1) when the grade is this letter or worse (A-F)}
         {--max-score= : Fail (exit 1) when the total debt score exceeds this number}
@@ -56,11 +59,26 @@ class ScanCommand extends Command
         AgentFormatSerializer $serializer,
         BaselineFilter $baseline,
         ChangedFiles $changedFiles,
+        SarifReporter $sarifReporter,
+        GithubReporter $github,
     ): int {
         $isAgentFormat = $this->isAgentFormat();
+        $isGithub = $this->option('format') === 'github';
+        $isMachine = $isAgentFormat || $isGithub;
+        $fail = function (string $code, string $message, int $exit = self::INVALID) use ($serializer, $github, $isAgentFormat, $isGithub): int {
+            if ($isAgentFormat) {
+                $this->renderAgentError($serializer, $code, $message);
+            } elseif ($isGithub) {
+                $this->output->writeln($github->error($message), OutputInterface::OUTPUT_RAW);
+            } else {
+                $this->components->error($message);
+            }
 
-        if (! in_array($this->option('format'), ['full', 'agent'], true)) {
-            $this->components->error('Invalid --format value. Use full or agent.');
+            return $exit;
+        };
+
+        if (! in_array($this->option('format'), ['full', 'agent', 'github'], true)) {
+            $this->components->error('Invalid --format value. Use full, agent or github.');
 
             return self::INVALID;
         }
@@ -68,15 +86,7 @@ class ScanCommand extends Command
         try {
             [$failOnGrade, $maxScore] = $this->resolveGateThresholds();
         } catch (\InvalidArgumentException $e) {
-            if ($isAgentFormat) {
-                $this->renderAgentError($serializer, 'INVALID_OPTION', $e->getMessage());
-
-                return self::INVALID;
-            }
-
-            $this->components->error($e->getMessage());
-
-            return self::INVALID;
+            return $fail('INVALID_OPTION', $e->getMessage());
         }
 
         $useBaseline = $this->input->hasParameterOption('--baseline');
@@ -103,15 +113,7 @@ class ScanCommand extends Command
                 $baselineItems = $baseline->load($baselinePath);
             }
         } catch (\InvalidArgumentException $e) {
-            if ($isAgentFormat) {
-                $this->renderAgentError($serializer, 'INVALID_OPTION', $e->getMessage());
-
-                return self::INVALID;
-            }
-
-            $this->components->error($e->getMessage());
-
-            return self::INVALID;
+            return $fail('INVALID_OPTION', $e->getMessage());
         }
 
         $only = $this->option('only')
@@ -122,17 +124,13 @@ class ScanCommand extends Command
             ? [(string) $this->option('path')]
             : [];
 
-        if ($isAgentFormat) {
+        if ($isMachine) {
             try {
                 $result = $tracker->scan(paths: $paths, onlyDetectors: $only, onlyFiles: $onlyFiles);
             } catch (ScanFailedException $e) {
-                $this->renderAgentError($serializer, 'SCAN_FAILED', $e->getMessage());
-
-                return self::INVALID;
+                return $fail('SCAN_FAILED', $e->getMessage());
             } catch (\Throwable $e) {
-                $this->renderAgentError($serializer, 'SCAN_FAILED', $e->getMessage());
-
-                return 3;
+                return $fail('SCAN_FAILED', $e->getMessage(), 3);
             }
         } else {
             intro('Laravel Debt Tracker · by Techrays Labs');
@@ -173,6 +171,9 @@ class ScanCommand extends Command
             $this->output->getErrorStyle()->writeln(OutputFormatter::escape($warning));
         }
 
+        // With --baseline, annotations and SARIF carry only the new debt.
+        $newItems = $baselineItems === null ? null : $baseline->newItems($result, $baselineItems);
+
         $exportFormats = $this->option('export')
             ? array_map('trim', explode(',', (string) $this->option('export')))
             : [];
@@ -181,7 +182,7 @@ class ScanCommand extends Command
             $exportPath = config('debt-tracker.export.path', base_path('DEBT_REPORT.md'));
             $markdownReporter->writeToFile($result, $exportPath);
 
-            if (! $isAgentFormat) {
+            if (! $isMachine) {
                 note("Markdown report saved to: {$exportPath}");
             }
         }
@@ -190,12 +191,21 @@ class ScanCommand extends Command
             $jsonPath = config('debt-tracker.export.json_path', base_path('DEBT_REPORT.json'));
             $jsonReporter->writeToFile($result, $jsonPath);
 
-            if (! $isAgentFormat) {
+            if (! $isMachine) {
                 note("JSON report saved to: {$jsonPath}");
             }
         }
 
-        if (! $isAgentFormat) {
+        if (in_array('sarif', $exportFormats, true)) {
+            $sarifPath = config('debt-tracker.export.sarif_path', base_path('debt.sarif'));
+            $sarifReporter->writeToFile($result, $sarifPath, $newItems);
+
+            if (! $isMachine) {
+                note("SARIF report saved to: {$sarifPath}");
+            }
+        }
+
+        if (! $isMachine) {
             $grade = $since ? 'Grade not shown for --since' : "Grade: {$result->grade}";
             outro("Scan complete · {$grade} · Score: {$result->totalScore} · {$result->totalItems()} items found");
         }
@@ -205,7 +215,7 @@ class ScanCommand extends Command
             try {
                 app(DebtPulseIngestor::class)->push($result);
             } catch (\Throwable $e) {
-                if (! $isAgentFormat) {
+                if (! $isMachine) {
                     $this->components->warn("Pulse push failed: {$e->getMessage()}");
                 }
             }
@@ -215,25 +225,18 @@ class ScanCommand extends Command
             try {
                 $count = $baseline->write($result, $baselinePath);
             } catch (\InvalidArgumentException $e) {
-                if ($isAgentFormat) {
-                    $this->renderAgentError($serializer, 'INVALID_OPTION', $e->getMessage());
-                } else {
-                    $this->components->error($e->getMessage());
-                }
-
-                return self::INVALID;
+                return $fail('INVALID_OPTION', $e->getMessage());
             }
 
             if ($isAgentFormat) {
                 $this->renderAgentPayload($serializer, $result, (int) $this->option('limit'));
-            } else {
+            } elseif (! $isGithub) {
                 $this->components->info("Baseline of {$count} items written to {$baselinePath}");
             }
 
             return self::SUCCESS;
         }
 
-        $newItems = $baselineItems === null ? null : $baseline->newItems($result, $baselineItems);
         $gateResult = $gate->evaluate($result, $failOnGrade, $maxScore);
 
         if ($isAgentFormat) {
@@ -244,6 +247,23 @@ class ScanCommand extends Command
 
         $failed = $gateResult->active && ! $gateResult->passed;
 
+        if ($isGithub) {
+            $lines = $github->lines($result, $newItems);
+
+            foreach ($failed ? $gateResult->reasons : [] as $reason) {
+                $lines[] = $github->error("Debt gate failed: {$reason}");
+            }
+
+            if ($newItems) {
+                $lines[] = $github->error(count($newItems).' new debt item(s) not in the baseline.');
+            }
+
+            // Raw, so console style tags in source text are printed as written.
+            $this->output->writeln($lines, OutputInterface::OUTPUT_RAW);
+
+            return ($failed || $newItems) ? self::FAILURE : self::SUCCESS;
+        }
+
         if ($failed) {
             foreach ($gateResult->reasons as $reason) {
                 $this->components->error("Debt gate failed: {$reason}");
@@ -251,10 +271,8 @@ class ScanCommand extends Command
         }
 
         if ($newItems) {
-            $prefix = rtrim($result->projectPath, '/').'/';
-
             foreach ($newItems as $item) {
-                $file = str_starts_with($item->filePath, $prefix) ? substr($item->filePath, strlen($prefix)) : $item->filePath;
+                $file = $result->relativePath($item->filePath);
                 $this->components->error("New debt: {$item->type} in {$file} — {$item->description}");
             }
 

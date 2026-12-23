@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 use Illuminate\Filesystem\Filesystem;
+use TechRaysLabs\DebtTracker\ValueObjects\DebtItem;
+use TechRaysLabs\DebtTracker\ValueObjects\FileDebtResult;
+use TechRaysLabs\DebtTracker\ValueObjects\ScanResult;
 
 /*
 |--------------------------------------------------------------------------
@@ -49,4 +52,17 @@ function tempProject(array $files, bool $git = false): string
     }
 
     return $root;
+}
+
+function reportItem(string $type, string $file, int $line, string $description): DebtItem
+{
+    return new DebtItem($type, $file, null, null, $line, $description, 5, 1.0, 'fresh', 0, null);
+}
+
+/** @param DebtItem[] $items */
+function reportResult(array $items): ScanResult
+{
+    $files = [new FileDebtResult('/p/app/A.php', 'app/A.php', $items, 5, count($items))];
+
+    return new ScanResult($files, [], 5, 'A', 1.0, [], new DateTimeImmutable, '/p', []);
 }

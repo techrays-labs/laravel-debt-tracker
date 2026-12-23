@@ -29,6 +29,7 @@ return [
     'export' => [
         'path' => base_path('DEBT_REPORT.md'),
         'json_path' => base_path('DEBT_REPORT.json'),
+        'sarif_path' => base_path('debt.sarif'),
     ],
     'detectors' => [
         'todos' => true,
