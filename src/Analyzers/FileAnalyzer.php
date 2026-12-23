@@ -16,6 +16,9 @@ use TechRaysLabs\DebtTracker\ValueObjects\FileDebtResult;
  */
 class FileAnalyzer
 {
+    /** @var array<string, string> Detector name => its first failure */
+    private array $warnings = [];
+
     /**
      * @param  DetectorInterface[]  $detectors
      * @param  string[]  $customDetectors  Names of all configured custom detectors, run or not
@@ -34,6 +37,16 @@ class FileAnalyzer
         private readonly array $customDetectors = [],
         private readonly bool $allCustomRan = true,
     ) {}
+
+    /**
+     * One warning per detector that threw, naming the first file it failed on.
+     *
+     * @return string[]
+     */
+    public function warnings(): array
+    {
+        return array_values($this->warnings);
+    }
 
     /**
      * Runs all detectors on the given file and aggregates results.
@@ -55,6 +68,7 @@ class FileAnalyzer
 
         $allItems = [];
         $custom = array_fill_keys($this->customDetectors, []);
+        $threw = false;
 
         foreach ($this->detectors as $detector) {
             if (! $detector->isEnabled()) {
@@ -68,12 +82,15 @@ class FileAnalyzer
                 if (isset($custom[$detector->getName()])) {
                     $custom[$detector->getName()] = array_values(array_unique(array_column($items, 'type')));
                 }
-            } catch (\Throwable) {
+            } catch (\Throwable $e) {
                 // Never let a detector crash the entire scan.
+                $threw = true;
+                $name = $detector->getName();
+                $this->warnings[$name] ??= "Detector {$name} failed on {$this->toRelative($filePath)}: {$e->getMessage()}";
             }
         }
 
-        $ignores = $this->inlineIgnores->filter((string) @file_get_contents($filePath), $ast, $allItems, $custom, $this->allCustomRan);
+        $ignores = $this->inlineIgnores->filter((string) @file_get_contents($filePath), $ast, $allItems, $custom, $this->allCustomRan && ! $threw);
         $allItems = array_merge($ignores['items'], $this->invalidIgnores($filePath, $ignores['invalid'], $context['git']));
 
         $allItems = array_map(fn (DebtItem $item) => $item->className === null

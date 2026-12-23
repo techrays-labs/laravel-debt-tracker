@@ -9,6 +9,7 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
 use TechRaysLabs\DebtTracker\Agent\AgentFormatSerializer;
 use TechRaysLabs\DebtTracker\Agent\RendersAgentFormat;
 use TechRaysLabs\DebtTracker\DebtTracker;
+use TechRaysLabs\DebtTracker\Exceptions\ScanFailedException;
 use TechRaysLabs\DebtTracker\Gating\DebtGate;
 use TechRaysLabs\DebtTracker\Gating\ResolvesGateOptions;
 
@@ -63,6 +64,10 @@ class SummaryCommand extends Command
         if ($isAgentFormat) {
             try {
                 $result = $tracker->scan();
+            } catch (ScanFailedException $e) {
+                $this->renderAgentError($serializer, 'SCAN_FAILED', $e->getMessage());
+
+                return self::INVALID;
             } catch (\Throwable $e) {
                 $this->renderAgentError($serializer, 'SCAN_FAILED', $e->getMessage());
 
@@ -77,7 +82,14 @@ class SummaryCommand extends Command
             return ($gateResult->active && ! $gateResult->passed) ? self::FAILURE : self::SUCCESS;
         }
 
-        $result = $tracker->scan();
+        try {
+            $result = $tracker->scan();
+        } catch (ScanFailedException $e) {
+            $this->components->error($e->getMessage());
+
+            return self::INVALID;
+        }
+
         $this->printWarnings($tracker);
 
         $hours = number_format($result->estimatedHours, 1);
