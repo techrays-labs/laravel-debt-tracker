@@ -41,15 +41,16 @@ class TerminalReporter
     private function renderSummary(ScanResult $result): void
     {
         $color = $this->gradeColor($result->grade);
+        $graded = $result->grade !== 'N/A';
         $hours = number_format($result->estimatedHours, 1);
         $density = number_format($result->density, 1);
         $files = count($result->fileResults);
         $items = $result->totalItems();
 
         $this->output->writeln(
-            "  Project Grade: <fg={$color};options=bold>{$result->grade}</>"
+            '  '.($graded ? "Project Grade: <fg={$color};options=bold>{$result->grade}</>" : 'Grade not shown for --since')
             ."    Total Score: <options=bold>{$result->totalScore}</>"
-            ."    Density: <options=bold>{$density} pts/1k lines</>"
+            .($graded ? "    Density: <options=bold>{$density} pts/1k lines</>" : '')
             ."    Est. Hours: <options=bold>{$hours}h</>"
             ."    Files: <options=bold>{$files}</>"
             ."    Items: <options=bold>{$items}</>"

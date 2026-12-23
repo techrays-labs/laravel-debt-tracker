@@ -39,10 +39,12 @@ class MarkdownReporter
 
     private function renderHeader(ScanResult $result): string
     {
-        $badge = $this->gradeBadge($result->grade);
+        $graded = $result->grade !== 'N/A';
+        $badge = $graded ? $this->gradeBadge($result->grade) : '';
+        $grade = $graded ? "**{$result->grade}**" : 'Grade not shown for --since';
         $timestamp = $result->generatedAt->format('Y-m-d H:i:s');
         $hours = number_format($result->estimatedHours, 1);
-        $density = number_format($result->density, 1);
+        $density = $graded ? number_format($result->density, 1).' pts/1k lines' : 'N/A';
 
         return <<<MD
         # Technical Debt Report
@@ -52,9 +54,9 @@ class MarkdownReporter
         | Field         | Value                     |
         |---------------|---------------------------|
         | Generated     | {$timestamp}              |
-        | Project Grade | **{$result->grade}**      |
+        | Project Grade | {$grade}      |
         | Total Score   | {$result->totalScore}     |
-        | Density       | {$density} pts/1k lines   |
+        | Density       | {$density}   |
         | Est. Hours    | {$hours}h                 |
         | Files Scanned | {$result->totalItems()}   |
         | Ignored       | {$result->ignoredCount}   |
@@ -75,6 +77,7 @@ class MarkdownReporter
             'B' => 'Your codebase is in good health with manageable technical debt.',
             'C' => 'Your codebase has concerning levels of technical debt that should be addressed.',
             'D' => 'Your codebase has critical levels of technical debt requiring immediate attention.',
+            'N/A' => 'Grade not shown for --since: only changed files were scanned.',
             default => 'Your codebase is in an emergency state with extreme levels of technical debt.',
         };
 

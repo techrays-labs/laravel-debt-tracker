@@ -27,6 +27,7 @@ class DebtGate
         $reasons = [];
 
         $gradeBreached = $failOnGrade !== null
+            && $result->grade !== 'N/A'
             && $this->grades->rank($result->grade) >= $this->grades->rank($failOnGrade);
 
         if ($gradeBreached) {
