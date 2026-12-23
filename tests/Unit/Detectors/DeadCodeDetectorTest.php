@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use TechRaysLabs\DebtTracker\Analyzers\AstParser;
+use TechRaysLabs\DebtTracker\DebtTracker;
 use TechRaysLabs\DebtTracker\Detectors\DeadCodeDetector;
 use TechRaysLabs\DebtTracker\Git\GitBlameReader;
 
@@ -143,3 +144,127 @@ function deadCodeFakeGitReader(?string $aiTool): GitBlameReader
         }
     };
 }
+
+/**
+ * Writes the sources to a temp project (app/*.php) and returns the dead-code descriptions of a full scan.
+ *
+ * @param  array<string, string>  $files
+ * @return string[]
+ */
+function deadCodeScan(array $files): array
+{
+    $root = sys_get_temp_dir().'/debt-dead-'.bin2hex(random_bytes(6));
+    mkdir($root.'/app', 0777, true);
+
+    foreach ($files as $name => $source) {
+        file_put_contents("{$root}/app/{$name}", "<?php\n\nnamespace App;\n\n{$source}\n");
+    }
+
+    $result = (new DebtTracker(['project_root' => $root, 'git' => ['enabled' => false]]))
+        ->scan(onlyDetectors: ['dead_code']);
+
+    array_map('unlink', glob($root.'/app/*.php'));
+    rmdir($root.'/app');
+    rmdir($root);
+
+    $descriptions = [];
+
+    foreach ($result->fileResults as $file) {
+        foreach ($file->items as $item) {
+            $descriptions[] = $item->description;
+        }
+    }
+
+    return $descriptions;
+}
+
+it('does not flag methods referenced as array callables', function () {
+    $found = deadCodeScan(['A.php' => <<<'PHP'
+        class A
+        {
+            public function run(): array
+            {
+                return [[$this, 'a'], [self::class, 'b'], [static::class, 'c']];
+            }
+
+            private function a() {}
+            private static function b() {}
+            private static function c() {}
+            private function unused() {}
+        }
+        PHP]);
+
+    expect($found)->toBe(['Unused private method: unused()']);
+});
+
+it('does not flag private members used only by a trait in another file', function () {
+    $found = deadCodeScan([
+        'A.php' => <<<'PHP'
+            use App\Concerns\Outer as Aliased;
+
+            class A
+            {
+                use Aliased;
+
+                private $prop;
+                private const LIMIT = 1;
+                private function helper() {}
+                private function deep() {}
+                private function unused() {}
+            }
+            PHP,
+        'Outer.php' => <<<'PHP'
+            namespace App\Concerns;
+
+            trait Outer
+            {
+                use Inner;
+
+                public function go()
+                {
+                    $this->helper();
+
+                    return [$this->prop, self::LIMIT];
+                }
+            }
+            PHP,
+        'Inner.php' => <<<'PHP'
+            namespace App\Concerns;
+
+            trait Inner
+            {
+                use Outer;
+
+                public function more()
+                {
+                    return [$this, 'deep'];
+                }
+            }
+            PHP,
+    ]);
+
+    expect($found)->toBe(['Unused private method: unused()']);
+});
+
+it('matches traits by resolved name, not short name', function () {
+    $found = deadCodeScan([
+        'A.php' => <<<'PHP'
+            class A
+            {
+                use Shared;
+
+                private function helper() {}
+            }
+            PHP,
+        'Other.php' => <<<'PHP'
+            namespace Other;
+
+            trait Shared
+            {
+                public function go() { $this->helper(); }
+            }
+            PHP,
+    ]);
+
+    expect($found)->toBe(['Unused private method: helper()']);
+});
