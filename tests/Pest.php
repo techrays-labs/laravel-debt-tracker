@@ -3,6 +3,11 @@
 declare(strict_types=1);
 
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
 use TechRaysLabs\DebtTracker\ValueObjects\DebtItem;
 use TechRaysLabs\DebtTracker\ValueObjects\FileDebtResult;
 use TechRaysLabs\DebtTracker\ValueObjects\ScanResult;
@@ -65,4 +70,50 @@ function reportResult(array $items): ScanResult
     $files = [new FileDebtResult('/p/app/A.php', 'app/A.php', $items, 5, count($items))];
 
     return new ScanResult($files, [], 5, 'A', 1.0, [], new DateTimeImmutable, '/p', []);
+}
+
+function fixSource(string $class): string
+{
+    return "<?php\n\nclass {$class}\n{\n    // TODO: split this up\n    public function total(): int\n    {\n        return 1;\n    }\n}\n";
+}
+
+/** A successful Anthropic response holding the given text. */
+function fixReply(string $text, string $stop = 'end_turn')
+{
+    return Http::response(['stop_reason' => $stop, 'content' => [['type' => 'text', 'text' => $text]]]);
+}
+
+/**
+ * Replaces the fake provider. The callback gets the path and source that were sent.
+ *
+ * @param  Closure(string, string): mixed  $respond
+ */
+function fixProvider(Closure $respond): void
+{
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
+    Http::fake(['api.anthropic.com/*' => function (Request $request) use ($respond) {
+        preg_match('/\AFile: (.*?)\n.*?\nSource:\n(.*)\z/s', $request['messages'][0]['content'], $m);
+
+        return $respond($m[1], $m[2]);
+    }]);
+}
+
+/** @return array<string, string> every file of the project with its bytes */
+function fixSnapshot(string $root): array
+{
+    $files = [];
+
+    foreach (File::allFiles($root, true) as $file) {
+        $files[$file->getRelativePathname()] = $file->getContents();
+    }
+
+    return $files;
+}
+
+function fixRun(array $options = ['--force' => true]): array
+{
+    $code = Artisan::call('debt:fix', $options);
+
+    return [$code, Artisan::output()];
 }

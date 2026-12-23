@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TechRaysLabs\DebtTracker\Commands;
 
+use DateTimeImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\Factory;
 use InvalidArgumentException;
@@ -16,10 +17,12 @@ use TechRaysLabs\DebtTracker\Ai\Fixer;
 use TechRaysLabs\DebtTracker\Ai\SecretScanner;
 use TechRaysLabs\DebtTracker\Commands\Concerns\TalksToAi;
 use TechRaysLabs\DebtTracker\DebtTracker;
+use TechRaysLabs\DebtTracker\Git\FixBranch;
 use TechRaysLabs\DebtTracker\ValueObjects\DebtItem;
 
 /**
- * Asks the configured AI provider to fix the highest scoring debt and prints the diff.
+ * Asks the configured AI provider to fix the highest scoring debt and prints the diff,
+ * or with --apply writes them to a new git branch.
  */
 class FixCommand extends Command
 {
@@ -30,21 +33,24 @@ class FixCommand extends Command
 
     protected $signature = 'debt:fix
         {--dry-run : Only print the diff (the default)}
-        {--apply : Not available yet}
+        {--apply : Write the fixes to a new git branch, uncommitted (needs a clean tree)}
         {--force : Send without asking for confirmation}';
 
     protected $description = 'Show AI-proposed fixes for your highest scoring debt';
 
-    public function handle(DebtTracker $tracker, FileSender $sender, SecretScanner $scanner, Factory $http): int
+    public function handle(DebtTracker $tracker, FileSender $sender, SecretScanner $scanner, Factory $http, FixBranch $git): int
     {
+        $apply = (bool) $this->option('apply');
+
         try {
-            if ($this->option('apply')) {
-                throw new InvalidArgumentException('--apply is not available yet; nothing was sent or changed.');
+            $root = (string) realpath(base_path());
+
+            if ($apply) {
+                $this->assertCanApply($git, $root);
             }
 
             $config = $this->laravel->make(AiConfig::class);
             $fixer = new Fixer(new AiClient($http, $config));
-            $root = (string) realpath(base_path());
 
             // Only the fixable detectors, so no dependency lookup leaves the machine.
             $scan = $tracker->scan(onlyDetectors: ['todos', ...self::FIXABLE]);
@@ -83,6 +89,11 @@ class FixCommand extends Command
             foreach ($byFile as $relative => $fileItems) {
                 try {
                     $source = $sender->read($root, $relative);
+
+                    // Not sent either: its fix could not be applied.
+                    if ($apply && ! $git->isCommitted($root, $relative)) {
+                        throw new InvalidArgumentException("Not sent, {$relative} is not committed as it is (ignored or differs from HEAD), so git could not restore it.");
+                    }
 
                     // The path goes in the prompt too; descriptions can quote the code.
                     if ($scanner->containsSecret($relative, "{$relative}\n{$fixer->itemList($fileItems)}")) {
@@ -123,16 +134,45 @@ class FixCommand extends Command
             return self::INVALID;
         }
 
-        return $this->printFixes($fixer, $sendable);
+        [$fixes, $failed] = $this->propose($fixer, $sendable);
+
+        if ($apply) {
+            return $this->apply($git, $root, $fixes, $failed === count($sendable));
+        }
+
+        foreach ($fixes as [, , $diff]) {
+            $this->printDiff($diff);
+        }
+
+        // Nothing usable at all is a failed run, not an empty one.
+        return $failed === count($sendable) ? self::INVALID : self::SUCCESS;
+    }
+
+    /** @throws InvalidArgumentException when --apply must not run */
+    private function assertCanApply(FixBranch $git, string $root): void
+    {
+        if ($this->option('dry-run')) {
+            throw new InvalidArgumentException('Pass either --apply or --dry-run, not both.');
+        }
+
+        if ($this->laravel->environment('production')) {
+            throw new InvalidArgumentException('--apply does not run in production; nothing was sent or changed.');
+        }
+
+        if (! $git->isClean($root)) {
+            throw new InvalidArgumentException('--apply needs a clean git working tree: commit or remove your changes and untracked files first. Nothing was sent or changed.');
+        }
     }
 
     /**
      * One request per file; a failure skips that file only.
      *
      * @param  array<string, array{string, DebtItem[]}>  $files
+     * @return array{array<string, array{string, string, string}>, int} path => [source, new content, diff], and the number of failures
      */
-    private function printFixes(Fixer $fixer, array $files): int
+    private function propose(Fixer $fixer, array $files): array
     {
+        $fixes = [];
         $failed = 0;
 
         foreach ($files as $relative => [$source, $items]) {
@@ -145,15 +185,88 @@ class FixCommand extends Command
                     continue;
                 }
 
-                // Model output is untrusted; printed raw so that console tags stay as written.
-                $this->output->write($this->plain($fixer->diff($relative, $source, $new)), false, OutputInterface::OUTPUT_RAW);
+                $fixes[$relative] = [$source, $new, $fixer->diff($relative, $source, $new)];
             } catch (RuntimeException $e) {
                 $failed++;
                 $this->warn($this->printable("Skipped {$relative}: {$e->getMessage()}"));
             }
         }
 
-        // Nothing usable at all is a failed run, not an empty one.
-        return $failed === count($files) ? self::INVALID : self::SUCCESS;
+        return [$fixes, $failed];
+    }
+
+    /**
+     * Writes the proposals on a new branch. Nothing is committed.
+     *
+     * @param  array<string, array{string, string, string}>  $fixes
+     */
+    private function apply(FixBranch $git, string $root, array $fixes, bool $allFailed): int
+    {
+        // Checked before branching, so that no branch is made for nothing.
+        $fixes = array_filter($fixes, fn (string $relative) => $this->unchanged($git, $root, $relative, $fixes[$relative][0]), ARRAY_FILTER_USE_KEY);
+
+        if ($fixes === []) {
+            $this->info('No fix to apply; no branch was created.');
+
+            return $allFailed ? self::INVALID : self::SUCCESS;
+        }
+
+        try {
+            $branch = $git->create($root, new DateTimeImmutable);
+        } catch (RuntimeException $e) {
+            $this->error($this->printable($e->getMessage()));
+
+            return self::INVALID;
+        }
+
+        $this->line("Now on the new branch {$branch}.");
+        $written = [];
+
+        foreach ($fixes as $relative => [$source, $new, $diff]) {
+            // Again: the checkout may have run a hook, and editors keep saving.
+            if (! $this->unchanged($git, $root, $relative, $source)) {
+                continue;
+            }
+
+            if (@file_put_contents("{$root}/{$relative}", $new) !== strlen($new)) {
+                $this->error($this->printable(sprintf(
+                    'Could not write %s; stopped. You are on branch %s. Written: %s. If %s was partly written, restore it with: git checkout -- %s',
+                    $relative,
+                    $branch,
+                    $written === [] ? 'nothing' : implode(', ', $written),
+                    $relative,
+                    $relative,
+                )));
+
+                return self::INVALID;
+            }
+
+            $written[] = $relative;
+            $this->printDiff($diff);
+        }
+
+        $this->info($this->printable($written === []
+            ? "Nothing was written. You are on branch {$branch}."
+            : sprintf('Written to branch %s, not committed: %s. Review with git diff.', $branch, implode(', ', $written))));
+
+        return $written === [] ? self::INVALID : self::SUCCESS;
+    }
+
+    /** True while the file still holds what was sent and git can restore it; says so otherwise. */
+    private function unchanged(FixBranch $git, string $root, string $relative, string $source): bool
+    {
+        if (@file_get_contents("{$root}/{$relative}") === $source && $git->isCommitted($root, $relative)) {
+            return true;
+        }
+
+        $this->warn($this->printable("Skipped {$relative}: it changed while the fix was being made."));
+
+        return false;
+    }
+
+    /** Model output is untrusted; printed raw so that console tags stay as written. */
+    private function printDiff(string $diff): void
+    {
+        $this->output->write($this->plain($diff), false, OutputInterface::OUTPUT_RAW);
     }
 }
