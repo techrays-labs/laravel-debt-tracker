@@ -31,7 +31,6 @@ function makeAgentTools(): AgentTools
         'project_root' => agentToolsFixturesRoot(),
         'scan_paths' => ['Lookup'],
         'detectors' => ['coverage' => false],
-        'cache' => ['enabled' => false],
     ]);
 
     return new AgentTools(

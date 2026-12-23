@@ -2,5 +2,4 @@
 /composer.lock
 /.phpunit.result.cache
 /storage/app/debt-tracker-cache.json
-/storage/app/debt-tracker-scan-cache.json
 DEBT_REPORT.md

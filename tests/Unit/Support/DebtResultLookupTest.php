@@ -22,7 +22,6 @@ function makeLookup(): DebtResultLookup
         'project_root' => fixturesRoot(),
         'scan_paths' => ['Lookup'],
         'detectors' => ['coverage' => false],
-        'cache' => ['enabled' => false],
     ]));
 }
 
