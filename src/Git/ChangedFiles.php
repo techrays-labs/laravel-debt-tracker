@@ -12,7 +12,7 @@ use InvalidArgumentException;
 class ChangedFiles
 {
     /**
-     * Files committed since the merge base with $ref, plus uncommitted and untracked ones; deleted files are left out.
+     * Files committed since the merge base with $ref, plus uncommitted and untracked ones, deleted files included.
      *
      * @return string[] Paths relative to $projectRoot
      *
@@ -48,7 +48,8 @@ class ChangedFiles
         $files = [];
 
         foreach ([
-            ['diff', '-z', '--name-only', '--relative', '--diff-filter=d', trim($base), '--'],
+            // Deleted and renamed-from paths are kept: a removed composer.lock is still a dependency change.
+            ['diff', '-z', '--name-only', '--relative', '--no-renames', trim($base), '--'],
             ['ls-files', '-z', '--others', '--exclude-standard'],
         ] as $args) {
             [$exitCode, $output, $error] = $this->git($projectRoot, ...$args);
@@ -68,7 +69,8 @@ class ChangedFiles
     {
         // stderr goes to a file so a chatty git cannot block on a full pipe.
         $errors = tmpfile();
-        $process = proc_open(['git', ...$args], [1 => ['pipe', 'w'], 2 => $errors], $pipes, $projectRoot);
+        // Silenced because Laravel turns the warning for a missing git into an ErrorException.
+        $process = @proc_open(['git', ...$args], [1 => ['pipe', 'w'], 2 => $errors], $pipes, $projectRoot);
 
         if (! is_resource($process)) {
             return [-1, '', 'git could not be started'];
