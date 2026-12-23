@@ -9,6 +9,7 @@ use Laravel\Pulse\Pulse;
 use Livewire\Component;
 use Livewire\LivewireManager;
 use TechRaysLabs\DebtTracker\Ai\AiConfig;
+use TechRaysLabs\DebtTracker\Commands\ExplainCommand;
 use TechRaysLabs\DebtTracker\Commands\McpServeCommand;
 use TechRaysLabs\DebtTracker\Commands\ScanCommand;
 use TechRaysLabs\DebtTracker\Commands\ShowClassCommand;
@@ -57,6 +58,7 @@ class DebtTrackerServiceProvider extends ServiceProvider
                 ShowFileCommand::class,
                 ShowClassCommand::class,
                 McpServeCommand::class,
+                ExplainCommand::class,
             ]);
         }
 
