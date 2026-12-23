@@ -14,6 +14,7 @@ use TechRaysLabs\DebtTracker\Exceptions\ScanFailedException;
 use TechRaysLabs\DebtTracker\Gating\BaselineFilter;
 use TechRaysLabs\DebtTracker\Gating\DebtGate;
 use TechRaysLabs\DebtTracker\Gating\ResolvesGateOptions;
+use TechRaysLabs\DebtTracker\Git\ChangedFiles;
 use TechRaysLabs\DebtTracker\Pulse\DebtPulseIngestor;
 use TechRaysLabs\DebtTracker\Reports\JsonReporter;
 use TechRaysLabs\DebtTracker\Reports\MarkdownReporter;
@@ -34,6 +35,7 @@ class ScanCommand extends Command
 
     protected $signature = 'debt:scan
         {--only= : Comma-separated list of detectors to run (todos,complexity,coverage,dependencies,n1_queries,security,dead_code, or a custom detector name)}
+        {--since= : Scan only files changed since this git ref; no grade is given}
         {--path= : Subdirectory to scan instead of configured scan_paths}
         {--export= : Export format: markdown, json, or markdown,json}
         {--min-score=0 : Minimum item score to include in output}
@@ -53,6 +55,7 @@ class ScanCommand extends Command
         DebtGate $gate,
         AgentFormatSerializer $serializer,
         BaselineFilter $baseline,
+        ChangedFiles $changedFiles,
     ): int {
         $isAgentFormat = $this->isAgentFormat();
 
@@ -80,10 +83,20 @@ class ScanCommand extends Command
         $generate = $this->input->hasParameterOption('--generate-baseline');
         $baselinePath = (string) ($this->option($generate ? 'generate-baseline' : 'baseline') ?: base_path('debt-baseline.json'));
         $baselineItems = null;
+        $since = $this->input->hasParameterOption('--since');
+        $onlyFiles = null;
 
         try {
             if ($useBaseline && $generate) {
                 throw new \InvalidArgumentException('--baseline and --generate-baseline cannot be used together.');
+            }
+
+            if ($since && $generate) {
+                throw new \InvalidArgumentException('--since and --generate-baseline cannot be used together.');
+            }
+
+            if ($since) {
+                $onlyFiles = $changedFiles->since(base_path(), (string) $this->option('since'));
             }
 
             if ($useBaseline) {
@@ -111,7 +124,7 @@ class ScanCommand extends Command
 
         if ($isAgentFormat) {
             try {
-                $result = $tracker->scan(paths: $paths, onlyDetectors: $only);
+                $result = $tracker->scan(paths: $paths, onlyDetectors: $only, onlyFiles: $onlyFiles);
             } catch (ScanFailedException $e) {
                 $this->renderAgentError($serializer, 'SCAN_FAILED', $e->getMessage());
 
@@ -131,6 +144,7 @@ class ScanCommand extends Command
                 $result = $tracker->scan(
                     paths: $paths,
                     onlyDetectors: $only,
+                    onlyFiles: $onlyFiles,
                     onProgress: function (int $current, int $total, string $filePath) use (&$bar): void {
                         if ($bar === null) {
                             $bar = progress(label: 'Scanning files', steps: $total);
@@ -182,10 +196,12 @@ class ScanCommand extends Command
         }
 
         if (! $isAgentFormat) {
-            outro("Scan complete · Grade: {$result->grade} · Score: {$result->totalScore} · {$result->totalItems()} items found");
+            $grade = $since ? 'Grade not shown for --since' : "Grade: {$result->grade}";
+            outro("Scan complete · {$grade} · Score: {$result->totalScore} · {$result->totalItems()} items found");
         }
 
-        if (config('debt-tracker.pulse.enabled', true)) {
+        // A partial scan would overwrite the project snapshot, so it is never pushed.
+        if (! $since && config('debt-tracker.pulse.enabled', true)) {
             try {
                 app(DebtPulseIngestor::class)->push($result);
             } catch (\Throwable $e) {

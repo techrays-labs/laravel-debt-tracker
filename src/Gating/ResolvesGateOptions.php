@@ -35,6 +35,15 @@ trait ResolvesGateOptions
      */
     private function resolveFailOnGrade(): ?string
     {
+        // A --since scan has no grade: reject the flag and leave the config default alone.
+        if ($this->input->hasParameterOption('--since')) {
+            if ($this->option('fail-on-grade') !== null) {
+                throw new InvalidArgumentException('--fail-on-grade cannot be used with --since.');
+            }
+
+            return null;
+        }
+
         $raw = $this->option('fail-on-grade') ?? config('debt-tracker.ci.fail_on_grade');
 
         return GateOptions::normalizeGrade($raw === null ? null : (string) $raw);

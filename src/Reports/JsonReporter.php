@@ -52,7 +52,7 @@ class JsonReporter
             'generated_at' => $result->generatedAt->format(\DateTimeInterface::ATOM),
             'grade' => $result->grade,
             'total_score' => $result->totalScore,
-            'density' => $result->density,
+            'density' => $result->grade === 'N/A' ? null : $result->density,
             'estimated_hours' => round($result->estimatedHours, 1),
             'file_count' => count($result->fileResults),
             'item_count' => $result->totalItems(),

@@ -59,12 +59,14 @@ class DebtTracker
      * @param  string[]  $paths
      * @param  string[]  $excludePaths
      * @param  string[]  $onlyDetectors
+     * @param  string[]|null  $onlyFiles  Project-relative files to limit the scan to; the result then has grade N/A
      */
     public function scan(
         array $paths = [],
         array $excludePaths = [],
         array $onlyDetectors = [],
         ?Closure $onProgress = null,
+        ?array $onlyFiles = null,
     ): ScanResult {
         $root = $this->config['project_root'] ?? getcwd();
         $projectRoot = realpath($root) ?: $root;
@@ -97,6 +99,14 @@ class DebtTracker
 
         $phpFiles = $this->collectFiles($projectRoot, $scanPaths, $exclude);
 
+        // The trait index needs every file, even when only some are reported.
+        $scanFiles = $phpFiles;
+
+        if ($onlyFiles !== null) {
+            $wanted = array_map(static fn (string $f) => realpath($projectRoot.DIRECTORY_SEPARATOR.$f), $onlyFiles);
+            $scanFiles = array_values(array_intersect($phpFiles, $wanted));
+        }
+
         $fileAnalyzer = new FileAnalyzer(
             detectors: $detectors,
             astParser: $astParser,
@@ -114,9 +124,9 @@ class DebtTracker
         $scannedLines = 0;
         $ignoredCount = 0;
 
-        $totalFiles = count($phpFiles);
+        $totalFiles = count($scanFiles);
 
-        foreach ($phpFiles as $index => $file) {
+        foreach ($scanFiles as $index => $file) {
             if ($onProgress !== null) {
                 $onProgress($index + 1, $totalFiles, $file);
             }
@@ -138,7 +148,9 @@ class DebtTracker
         // Run DependencyDetector against composer.json separately
         $composerPath = rtrim($projectRoot, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.'composer.json';
 
-        if (file_exists($composerPath)) {
+        $composerChanged = $onlyFiles === null || array_intersect(['composer.json', 'composer.lock'], $onlyFiles) !== [];
+
+        if ($composerChanged && file_exists($composerPath)) {
             foreach ($detectors as $detector) {
                 if ($detector->getName() === 'dependencies' && $detector->isEnabled()) {
                     $depItems = $detector->detect($composerPath, []);
@@ -171,8 +183,9 @@ class DebtTracker
         $byCategory = $scoreCalc->byCategory($allItems);
         // Dependency points do not grow with the code, so they stay out of the density.
         $codeScore = $totalScore - ($byCategory['dependency'] ?? 0);
-        $density = $scannedLines > 0 ? round($codeScore * 1000 / $scannedLines, 1) : 0.0;
-        $grade = $gradeResolver->resolve($density);
+        // A partial scan says nothing about the project as a whole, so it gets no density or grade.
+        $density = $onlyFiles === null && $scannedLines > 0 ? round($codeScore * 1000 / $scannedLines, 1) : 0.0;
+        $grade = $onlyFiles === null ? $gradeResolver->resolve($density) : 'N/A';
         $hoursPerPoint = $this->config['cost']['hours_per_point'] ?? 0.25;
         $hours = $estimator->estimate($totalScore, $hoursPerPoint);
 

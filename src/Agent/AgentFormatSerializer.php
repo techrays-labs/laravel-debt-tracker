@@ -36,9 +36,9 @@ final class AgentFormatSerializer
 
         $payload = [
             'schema_version' => self::SCHEMA_VERSION,
-            'grade' => $result->grade,
+            'grade' => $result->grade === 'N/A' ? null : $result->grade,
             'total_score' => $result->totalScore,
-            'density' => $result->density,
+            'density' => $result->grade === 'N/A' ? null : $result->density,
             'estimated_hours' => round($result->estimatedHours, 1),
             'file_count' => count($result->fileResults),
             'item_count' => $result->totalItems(),

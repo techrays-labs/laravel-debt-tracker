@@ -93,13 +93,13 @@ class SummaryCommand extends Command
         $this->printWarnings($tracker);
 
         $hours = number_format($result->estimatedHours, 1);
-        $density = number_format($result->density, 1);
+        $density = $result->grade === 'N/A' ? 'N/A' : number_format($result->density, 1).' pts/1k lines';
         $files = count($result->fileResults);
 
         $this->line(
             "[Techrays Debt Tracker] Grade: {$result->grade}"
             ." | Score: {$result->totalScore}"
-            ." | Density: {$density} pts/1k lines"
+            ." | Density: {$density}"
             ." | Est: {$hours}h"
             ." | Files: {$files}"
         );
@@ -120,7 +120,7 @@ class SummaryCommand extends Command
 
         // No gate configured — preserve the historical grade-based exit codes.
         return match ($result->grade) {
-            'A', 'B' => 0,
+            'A', 'B', 'N/A' => 0,
             'C' => 1,
             default => 2,
         };

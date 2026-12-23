@@ -13,7 +13,7 @@ final class ScanResult
      * @param  FileDebtResult[]  $fileResults  Per-file aggregated results
      * @param  ClassDebtResult[]  $classResults  Per-class aggregated results
      * @param  int  $totalScore  Project-wide total debt score
-     * @param  string  $grade  Overall grade: A, B, C, D, or F
+     * @param  string  $grade  Overall grade: A, B, C, D, or F; N/A for a partial (--since) scan
      * @param  float  $estimatedHours  Estimated remediation hours
      * @param  array<string,int>  $byCategory  Score per debt category
      * @param  \DateTimeImmutable  $generatedAt  Timestamp of the scan
