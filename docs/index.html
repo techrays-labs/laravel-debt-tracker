@@ -341,6 +341,38 @@
     </div>
   </section>
 
+  <section class="band" id="new-in-3">
+    <span class="eyebrow">New in 3.0</span>
+    <h2>From finding debt to fixing it</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>AI explain</h3>
+        <p><code>debt:explain {file} {line}</code> asks your AI provider why that debt matters, its risk and how urgent it is.</p>
+      </div>
+      <div class="card">
+        <h3>AI fixes</h3>
+        <p><code>debt:fix</code> previews a diff. <code>--apply</code> writes it to a new branch and leaves it uncommitted.</p>
+      </div>
+      <div class="card">
+        <h3>Changed files only</h3>
+        <p><code>debt:scan --since=origin/main</code> reports the debt in the files you changed.</p>
+      </div>
+      <div class="card">
+        <h3>PR annotations and SARIF</h3>
+        <p><code>--format=github</code> marks up your pull request; <code>--export=sarif</code> writes SARIF 2.1.0.</p>
+      </div>
+      <div class="card">
+        <h3>Ignore comments</h3>
+        <p><code>// @debt-ignore todo reason</code> silences one finding, and reports count what was ignored.</p>
+      </div>
+      <div class="card">
+        <h3>Custom detectors</h3>
+        <p>Add your own rules: any class implementing <code>DetectorInterface</code>.</p>
+      </div>
+    </div>
+    <p style="margin: 18px 0 0; max-width: 640px; font-size: 13.5px; line-height: 1.6; color: var(--text-dim);">The AI commands are opt-in, use your own Anthropic or OpenAI-compatible key, and send PHP source only after asking. Their secret check is pattern matching and cannot catch every secret. <a href="https://github.com/techrays-labs/laravel-debt-tracker#what-is-and-is-not-sent">What is and is not sent</a></p>
+  </section>
+
   <section class="band" id="agent-mcp">
     <div class="spotlight">
       <div class="spotlight-copy">
