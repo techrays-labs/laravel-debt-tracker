@@ -84,7 +84,7 @@ final class BaselineFilter
         usort($entries, static fn (array $a, array $b) => [$a['type'], $a['file'], (string) $a['class'], (string) $a['method']]
             <=> [$b['type'], $b['file'], (string) $b['class'], (string) $b['method']]);
 
-        $json = json_encode(['version' => 1, 'items' => $entries], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        $json = json_encode(['version' => 2, 'items' => $entries], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
 
         if ($json === false || file_put_contents($path, $json."\n") === false) {
             throw new InvalidArgumentException("Cannot write baseline file: {$path}");
@@ -109,7 +109,11 @@ final class BaselineFilter
 
         $data = json_decode($raw, true);
 
-        if (! is_array($data) || ($data['version'] ?? null) !== 1 || ! is_array($data['items'] ?? null)) {
+        if (is_array($data) && ($data['version'] ?? null) === 1) {
+            throw new InvalidArgumentException("Baseline file uses the 2.x format; regenerate it with --generate-baseline: {$path}");
+        }
+
+        if (! is_array($data) || ($data['version'] ?? null) !== 2 || ! is_array($data['items'] ?? null)) {
             throw new InvalidArgumentException("Baseline file is invalid or has an unsupported version: {$path}");
         }
 

@@ -10,6 +10,7 @@
 - **Breaking:** the unused `detectors.git_age` config key is removed (a leftover key in a published config is ignored).
 - PHP files are now parsed with the host PHP version's grammar instead of 8.2.
 - **Breaking:** an item's `className` (`class_name` in the agent format) is now the fully qualified name, and line-level items (TODO, security, N+1, dead code) now carry their class and method. Classes with the same short name are no longer merged. Baselines must be regenerated.
+- **Breaking:** the baseline file format is now version 2. A 2.x (version 1) baseline exits 2; regenerate it with `debt:scan --generate-baseline`.
 
 ### Fixed
 - `git.enabled => false` now actually skips git blame.
