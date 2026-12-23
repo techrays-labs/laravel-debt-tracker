@@ -6,6 +6,7 @@ namespace TechRaysLabs\DebtTracker\Commands;
 
 use Illuminate\Console\Command;
 use Laravel\Prompts\Progress;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use TechRaysLabs\DebtTracker\Agent\AgentFormatSerializer;
 use TechRaysLabs\DebtTracker\Agent\RendersAgentFormat;
 use TechRaysLabs\DebtTracker\DebtTracker;
@@ -141,6 +142,10 @@ class ScanCommand extends Command
 
             $reporter = new TerminalReporter($this->output);
             $reporter->render($result);
+        }
+
+        foreach ($tracker->warnings() as $warning) {
+            $this->output->getErrorStyle()->writeln(OutputFormatter::escape($warning));
         }
 
         $exportFormats = $this->option('export')

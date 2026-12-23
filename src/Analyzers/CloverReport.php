@@ -70,11 +70,30 @@ class CloverReport
 
         foreach (array_keys($this->files) as $reported) {
             // The shortest wins, so a nested module with the same relative path does not shadow the root file.
-            if (str_ends_with($reported, $suffix) && ($match === null || strlen($reported) < strlen($match))) {
+            if (str_ends_with($reported, $suffix) && ! $this->belongsElsewhere($reported, $suffix)
+                && ($match === null || strlen($reported) < strlen($match))) {
                 $match = $reported;
             }
         }
 
         return $match === null ? null : $this->files[$match];
+    }
+
+    /** Whether a longer tail of the reported path is another file of this project (a module's copy). */
+    private function belongsElsewhere(string $reported, string $suffix): bool
+    {
+        $head = substr($reported, 0, -strlen($suffix));
+        $tail = $suffix;
+
+        while (($slash = strrpos($head, '/')) !== false) {
+            $tail = substr($head, $slash).$tail;
+            $head = substr($head, 0, $slash);
+
+            if (is_file($this->projectRoot.$tail)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TechRaysLabs\DebtTracker\Commands;
 
 use Illuminate\Console\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use TechRaysLabs\DebtTracker\Agent\AgentFormatSerializer;
 use TechRaysLabs\DebtTracker\Agent\RendersAgentFormat;
 use TechRaysLabs\DebtTracker\DebtTracker;
@@ -68,6 +69,7 @@ class SummaryCommand extends Command
                 return 3;
             }
 
+            $this->printWarnings($tracker);
             $this->renderAgentPayload($serializer, $result, (int) $this->option('limit'));
 
             $gateResult = $gate->evaluate($result, $failOnGrade, $maxScore);
@@ -76,6 +78,7 @@ class SummaryCommand extends Command
         }
 
         $result = $tracker->scan();
+        $this->printWarnings($tracker);
 
         $hours = number_format($result->estimatedHours, 1);
         $files = count($result->fileResults);
@@ -107,5 +110,12 @@ class SummaryCommand extends Command
             'C' => 1,
             default => 2,
         };
+    }
+
+    private function printWarnings(DebtTracker $tracker): void
+    {
+        foreach ($tracker->warnings() as $warning) {
+            $this->output->getErrorStyle()->writeln(OutputFormatter::escape($warning));
+        }
     }
 }
