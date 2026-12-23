@@ -29,7 +29,6 @@ return [
         'complexity' => true,
         'coverage' => true,
         'dependencies' => true,
-        'git_age' => true,
         'n1_queries' => true,
         'security' => true,
         'dead_code' => true,

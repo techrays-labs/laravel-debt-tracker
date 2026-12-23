@@ -35,7 +35,7 @@ class ScanCommand extends Command
         {--path= : Subdirectory to scan instead of configured scan_paths}
         {--export= : Export format: markdown, json, or markdown,json}
         {--min-score=0 : Minimum item score to include in output}
-        {--format=full : Output format (full|compact|agent)}
+        {--format=full : Output format (full|agent)}
         {--limit=10 : Caps the "priority" array size in --format=agent}
         {--fail-on-grade= : Fail (exit 1) when the grade is this letter or worse (A-F)}
         {--max-score= : Fail (exit 1) when the total debt score exceeds this number}
@@ -53,6 +53,12 @@ class ScanCommand extends Command
         BaselineFilter $baseline,
     ): int {
         $isAgentFormat = $this->isAgentFormat();
+
+        if (! in_array($this->option('format'), ['full', 'agent'], true)) {
+            $this->components->error('Invalid --format value. Use full or agent.');
+
+            return self::INVALID;
+        }
 
         try {
             [$failOnGrade, $maxScore] = $this->resolveGateThresholds();

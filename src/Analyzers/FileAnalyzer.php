@@ -23,6 +23,7 @@ class FileAnalyzer
         private readonly GitBlameReader $gitReader,
         private readonly ScoreCalculator $scoreCalculator,
         private readonly string $projectRoot = '',
+        private readonly bool $useGit = true,
     ) {}
 
     /**
@@ -35,7 +36,7 @@ class FileAnalyzer
         $context = [
             'ast' => $ast,
             'astParser' => $this->astParser,
-            'git' => $this->gitReader,
+            'git' => $this->useGit ? $this->gitReader : null,
         ];
 
         $allItems = [];

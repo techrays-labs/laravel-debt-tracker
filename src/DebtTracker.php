@@ -58,6 +58,7 @@ class DebtTracker
         $gitReader = new GitBlameReader(
             $projectRoot,
             $this->config['git']['blame_timeout'] ?? 30,
+            ...(isset($this->config['ai_co_authors']) ? ['aiCoAuthors' => $this->config['ai_co_authors']] : []),
         );
         $scoreCalc = new ScoreCalculator;
         $gradeResolver = new GradeResolver;
@@ -72,6 +73,7 @@ class DebtTracker
             gitReader: $gitReader,
             scoreCalculator: $scoreCalc,
             projectRoot: $projectRoot,
+            useGit: (bool) ($this->config['git']['enabled'] ?? true),
         );
 
         // Scan PHP files

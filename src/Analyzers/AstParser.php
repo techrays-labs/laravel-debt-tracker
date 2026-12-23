@@ -10,7 +10,6 @@ use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\NodeFinder;
 use PhpParser\Parser;
 use PhpParser\ParserFactory;
-use PhpParser\PhpVersion;
 
 /**
  * Thin wrapper around nikic/php-parser.
@@ -23,7 +22,7 @@ class AstParser
 
     public function __construct()
     {
-        $this->parser = (new ParserFactory)->createForVersion(PhpVersion::fromString('8.2'));
+        $this->parser = (new ParserFactory)->createForHostVersion();
         $this->nodeFinder = new NodeFinder;
     }
 

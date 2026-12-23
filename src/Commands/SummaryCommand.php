@@ -39,6 +39,12 @@ class SummaryCommand extends Command
     {
         $isAgentFormat = $this->isAgentFormat();
 
+        if (! in_array($this->option('format'), ['full', 'agent'], true)) {
+            $this->components->error('Invalid --format value. Use full or agent.');
+
+            return self::INVALID;
+        }
+
         try {
             [$failOnGrade, $maxScore] = $this->resolveGateThresholds();
         } catch (\InvalidArgumentException $e) {
